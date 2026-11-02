@@ -1,5 +1,9 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package nl.julian.aerial.ui
 
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -17,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -128,18 +133,21 @@ fun WatchNextRow(
                 }
                 Unit
             }
-            LazyRow(
-                Modifier.focusRestorer(),
-                state = rowState,
-                contentPadding = PaddingValues(horizontal = PANEL_PADDING, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(GAP),
-            ) {
-                itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
-                    WatchNextCard(
-                        item, radius, Modifier.wrapFocus(i, items.size, first, last, jump = jump).width(cardWidth),
-                        onClick = { WatchNextRepository.launchIntent(context, item)?.let(context::startSafely) },
-                        onLongClick = item.pkg?.let { pkg -> { onHideApp(pkg) } },
-                    )
+            // Scroll so the cards stay in their grid, flush with the panel's padding on both sides.
+            CompositionLocalProvider(LocalBringIntoViewSpec provides rememberMinimalScroll(PANEL_PADDING)) {
+                LazyRow(
+                    Modifier.focusRestorer(),
+                    state = rowState,
+                    contentPadding = PaddingValues(horizontal = PANEL_PADDING, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(GAP),
+                ) {
+                    itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
+                        WatchNextCard(
+                            item, radius, Modifier.wrapFocus(i, items.size, first, last, jump = jump).width(cardWidth),
+                            onClick = { WatchNextRepository.launchIntent(context, item)?.let(context::startSafely) },
+                            onLongClick = item.pkg?.let { pkg -> { onHideApp(pkg) } },
+                        )
+                    }
                 }
             }
             }
@@ -148,7 +156,13 @@ fun WatchNextRow(
 }
 
 @Composable
-internal fun WatchNextCard(item: WatchNextItem, radius: Dp, modifier: Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+internal fun WatchNextCard(
+    item: WatchNextItem, radius: Dp, modifier: Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)? = null,
+    /** The image is a logo: a small badge above the title, not the card's picture. */
+    logo: Boolean = false,
+    /** Artwork only once it has loaded, as on the Top Shelf: apps paint the title into their posters there. */
+    plain: Boolean = false,
+) {
     val cs = MaterialTheme.colorScheme
     FocusSurface(
         onClick = onClick,
@@ -159,12 +173,20 @@ internal fun WatchNextCard(item: WatchNextItem, radius: Dp, modifier: Modifier, 
         focusedScale = 1.06f,
         onLongClick = onLongClick,
     ) {
+        // On the Top Shelf the title shows only until the artwork is in: apps paint it into their posters.
+        var loaded by remember(item.imageUri) { mutableStateOf(false) }
         AsyncImage(
             model = item.imageUri,
-            contentDescription = item.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+            // The title is read from the text below; only artwork without text carries it (the Top Shelf).
+            contentDescription = if (plain && loaded) item.title else null,
+            onSuccess = { loaded = true },
+            contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
+            // A logo is a badge in the corner, above the title, like in a channel guide.
+            alignment = if (logo) Alignment.CenterStart else Alignment.Center,
+            modifier = if (logo) Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp).height(32.dp).widthIn(max = 96.dp)
+            else Modifier.fillMaxSize(),
         )
+        if (plain && loaded) return@FocusSurface
         // Bottom shade so the title reads on any artwork.
         Box(
             Modifier.fillMaxSize().background(

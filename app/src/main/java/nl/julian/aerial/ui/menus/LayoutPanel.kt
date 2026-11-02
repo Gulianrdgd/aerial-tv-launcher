@@ -32,6 +32,7 @@ fun LayoutPanel(config: LauncherConfig, update: ((LauncherConfig) -> LauncherCon
                     section == HomeSection.Jellyfin && config.jellyfin == null ||
                         section == HomeSection.Plex && config.plex == null ||
                         section == HomeSection.Home && config.homeAssistant == null -> "Shown once you sign in · select to hide"
+                    section == HomeSection.LiveTv && !config.liveTv -> "Shown once turned on (Settings › Home screen) · select to hide"
                     else -> "Shown · select to hide"
                 },
                 focusRequester = if (i == 0) first else null,

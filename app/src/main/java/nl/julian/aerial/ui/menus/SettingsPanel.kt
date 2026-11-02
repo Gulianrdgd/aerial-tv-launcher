@@ -15,6 +15,8 @@ import nl.julian.aerial.data.ClockFormat
 import nl.julian.aerial.data.FavouriteMode
 import nl.julian.aerial.data.AmbientInfo
 import nl.julian.aerial.data.VideoQuality
+import nl.julian.aerial.data.PictureColour
+import nl.julian.aerial.data.PictureBlur
 import nl.julian.aerial.data.AerialTime
 import nl.julian.aerial.data.Scenery
 import androidx.compose.ui.focus.focusRequester
@@ -24,10 +26,15 @@ import nl.julian.aerial.data.kidsUsedToday
 import nl.julian.aerial.data.PlexRepository
 import nl.julian.aerial.data.HomeAssistant
 import nl.julian.aerial.data.HaConfig
+import nl.julian.aerial.data.Immich
+import nl.julian.aerial.data.ImmichConfig
 import androidx.compose.runtime.mutableIntStateOf
 import nl.julian.aerial.data.JellyfinRepository
 import nl.julian.aerial.data.IconPacks
 import nl.julian.aerial.data.withLook
+import nl.julian.aerial.data.READY_LOOKS
+import nl.julian.aerial.data.sameAs
+import nl.julian.aerial.data.withReadyLook
 import nl.julian.aerial.data.look
 import nl.julian.aerial.data.encode
 import nl.julian.aerial.data.decodeLook
@@ -87,6 +94,8 @@ import nl.julian.aerial.ui.widgets.startSafely
 private val IDLE_STEPS = listOf(1, 2, 5, 10, 0)
 private val PHOTO_STEPS = listOf(10, 15, 30, 60)
 private val DIM_STEPS = listOf(20, 40, 60)
+/** Brightness of the picture behind everything, in percent. */
+private val PICTURE_BRIGHTNESS = listOf(100, 85, 70, 55)
 private val TEXT_STEPS = listOf(100, 110, 120)
 private val OPACITY_STEPS = listOf(62, 80, 45)
 
@@ -99,6 +108,8 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
     var layout by remember { mutableStateOf(false) }
     var shortcutsOpen by remember { mutableStateOf(false) }
     var startupOpen by remember { mutableStateOf(false) }
+    var historyOpen by remember { mutableStateOf(false) }
+    var selfAdbOpen by remember { mutableStateOf(false) }
     var kidsAppsOpen by remember { mutableStateOf(false) }
     var haOpen by remember { mutableStateOf(false) }
     /** Plex sign-in: the code to enter at plex.tv/link while Aerial waits, or why it failed. */
@@ -107,6 +118,10 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
     var haStep by remember { mutableIntStateOf(0) }
     var haServer by remember { mutableStateOf("") }
     var haNote by remember { mutableStateOf<String?>(null) }
+    /** Immich sign-in: 0 = closed, 1 server, 2 API key. */
+    var immichStep by remember { mutableIntStateOf(0) }
+    var immichServer by remember { mutableStateOf("") }
+    var immichNote by remember { mutableStateOf<String?>(null) }
     /** Choosing a PIN; [pinThenOn] also turns kids mode on afterwards. */
     var pinDialog by remember { mutableStateOf(false) }
     var pinThenOn by remember { mutableStateOf(false) }
@@ -165,6 +180,9 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
     val packs by produceState(emptyList<Pair<String, String>>()) {
         value = withContext(Dispatchers.IO) { IconPacks.installed(context) }
     }
+    val immichAlbums by produceState(emptyList<Immich.Album>(), config.immich?.server, config.immich?.apiKey) {
+        value = config.immich?.let { Immich.albums(it) }.orEmpty()
+    }
 
     val categories = listOf(
         SettingCategory(Symbols.Settings, "System", listOfNotNull(
@@ -190,6 +208,8 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
                     }
                 }
             },
+            action(Symbols.Computer, "Set up without a computer", "Notification access, Home app and speed, over network debugging") { selfAdbOpen = true },
+            action(Symbols.Storage, "Earlier settings", "Go back to how Aerial was on an earlier day") { historyOpen = true },
             toggle(Symbols.Hide, "Hide from recent apps", config.hideFromRecents) { it.copy(hideFromRecents = !it.hideFromRecents) },
             toggle(Symbols.Home, "Keep Aerial in memory", config.keepInMemory, "Home opens at once after other apps, for a little memory") { it.copy(keepInMemory = !it.keepInMemory) },
             toggle(Symbols.Home, "Warn when Aerial isn't Home", config.homeWarning) { it.copy(homeWarning = !it.homeWarning) },
@@ -198,6 +218,17 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
             choice(Symbols.Landscape, "Scenery", config.scenery, Scenery.entries, { it.label }) { c, v -> c.copy(scenery = v) },
             choice(Symbols.Moon, "Day and night", config.aerialTime, AerialTime.entries, { it.label }) { c, v -> c.copy(aerialTime = v) },
             choice(Symbols.MediaPlayer, "Video quality", config.videoQuality, VideoQuality.entries, { it.label }) { c, v -> c.copy(videoQuality = v) },
+            choice(Symbols.Brightness, "Picture brightness", config.pictureBrightness, PICTURE_BRIGHTNESS, { if (it == 100) "Full" else "$it%" }) { c, v ->
+                c.copy(pictureBrightness = v)
+            },
+            choice(
+                Symbols.Palette, "Picture colour", config.pictureColour, PictureColour.entries, { it.label },
+                if (config.pictureColour == PictureColour.Full) null else "4K HDR clips play as 4K",
+            ) { c, v -> c.copy(pictureColour = v) },
+            choice(
+                Symbols.Blur, "Picture blur", config.pictureBlur, PictureBlur.entries, { it.label },
+                if (config.pictureBlur == PictureBlur.Off) "So the panels stand out" else "Clips play in 1080p, the blur hides the rest",
+            ) { c, v -> c.copy(pictureBlur = v) },
             choice(
                 Symbols.Timer, "Screensaver", config.idleMinutes, IDLE_STEPS,
                 { if (it == 0) "Off" else "After $it min without input" },
@@ -226,6 +257,15 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
                 Symbols.Disc, "Video and photo links",
                 (if (config.links.isEmpty()) "None" else "${config.links.size} links") + " · a video, live stream, photo, or a web folder ending in /",
             ) { linkDialog = true },
+            config.immich?.let { im ->
+                // null = all photos, "" = favourites, otherwise an album id.
+                val current = if (im.favourites) "" else im.album
+                choice(
+                    Symbols.Photos, "Immich photos", current, listOf(null, "") + immichAlbums.map { it.id },
+                    { id -> when (id) { null -> "All photos"; "" -> "Favourites"; else -> immichAlbums.firstOrNull { it.id == id }?.albumName ?: "An album" } },
+                    "A new random set every hour",
+                ) { c, v -> c.copy(immich = c.immich?.copy(album = v?.ifEmpty { null }, favourites = v == "")) }
+            },
         )),
         SettingCategory(Symbols.Language, "Language & region", listOf(
             choice(Symbols.Language, "Language", config.language, LANGUAGES.keys.toList(), { LANGUAGES.getValue(it) }) { c, v -> c.copy(language = v) },
@@ -250,13 +290,15 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
             ) { c, v -> c.copy(weatherDetails = v) },
             toggle(Symbols.Music, "Now playing", config.barShowsMusic, "While music plays") { it.copy(barShowsMusic = !it.barShowsMusic) },
             toggle(Symbols.Screensaver, "Aerial name", config.barShowsAerial) { it.copy(barShowsAerial = !it.barShowsAerial) },
-            toggle(Symbols.Search, "Search button", config.barShowsSearch, "Opens the Assistant") { it.copy(barShowsSearch = !it.barShowsSearch) },
+            toggle(Symbols.Search, "Search button", config.barShowsSearch, "Find apps, inputs, channels and shows") { it.copy(barShowsSearch = !it.barShowsSearch) },
             choice(Symbols.SmartButton, "Buttons", config.compactButtons, listOf(false, true), { if (it) "Icons only, stacked" else "Icons with labels" }) { c, v ->
                 c.copy(compactButtons = v)
             },
             toggle(Symbols.Wifi, "Network icon", config.statusNetwork, "Next to the date") { it.copy(statusNetwork = !it.statusNetwork) },
             toggle(Symbols.Bluetooth, "Bluetooth icon", config.statusBluetooth, "Next to the date while on") { it.copy(statusBluetooth = !it.statusBluetooth) },
             toggle(Symbols.Storage, "Storage warning", config.statusStorage, "Shown when storage is almost full") { it.copy(statusStorage = !it.statusStorage) },
+            toggle(Symbols.Vpn, "VPN icon", config.statusVpn, "Next to the date while a VPN is on") { it.copy(statusVpn = !it.statusVpn) },
+            toggle(Symbols.Speed, "Download speed", config.statusSpeed, "Next to the date, for the whole TV") { it.copy(statusSpeed = !it.statusSpeed) },
         )),
         SettingCategory(Symbols.Layout, "Home screen", listOf(
             action(Symbols.Layout, "Home layout", "Sections and quick settings: show, hide, reorder") { layout = true },
@@ -282,11 +324,43 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
                 if (!watchNextAccess) askWatchNext.launch(WatchNextRepository.PERMISSION)
                 else update { it.copy(watchNextHidden = emptySet()) }
             },
+            action(
+                Symbols.Layout, "Top Shelf",
+                when {
+                    !config.topShelf -> "Off · what the app you focus in the dock offers, above it"
+                    !watchNextAccess -> "On · select to allow access to TV listings"
+                    else -> "On · select to turn off"
+                },
+            ) {
+                if (config.topShelf && !watchNextAccess) askWatchNext.launch(WatchNextRepository.PERMISSION)
+                else {
+                    if (!config.topShelf && !watchNextAccess) askWatchNext.launch(WatchNextRepository.PERMISSION)
+                    update { it.copy(topShelf = !it.topShelf) }
+                }
+            },
+            action(
+                Symbols.MediaPlayer, "Live TV",
+                when {
+                    !config.liveTv -> "Off · channels from the tuner and live TV apps, with what's on"
+                    !watchNextAccess -> "On · select to allow access to TV listings"
+                    else -> "On · select to turn off"
+                },
+            ) {
+                if (config.liveTv && !watchNextAccess) askWatchNext.launch(WatchNextRepository.PERMISSION)
+                else {
+                    if (!config.liveTv && !watchNextAccess) askWatchNext.launch(WatchNextRepository.PERMISSION)
+                    update { it.copy(liveTv = !it.liveTv) }
+                }
+            },
             action(Symbols.Music, "Now Playing & notifications", if (nowPlayingAccess) "On" else "Off · select to see how to turn it on") {
                 if (!nowPlayingAccess) accessDialog = true
             },
         )),
         SettingCategory(Symbols.Sparkle, "Looks", listOfNotNull(
+            choice(
+                Symbols.Palette, "Ready-made look", READY_LOOKS.firstOrNull { config.look().sameAs(it.look) }, READY_LOOKS + listOf(null),
+                { it?.name ?: "Your own" }, READY_LOOKS.firstOrNull { config.look().sameAs(it.look) }?.description ?: "Tuned below",
+            ) { c, v -> if (v == null) c else c.withReadyLook(v.look) },
             choice(Symbols.Palette, "Colours", config.themeSource, ThemeSource.entries, { it.label }) { c, v -> c.copy(themeSource = v) },
             if (config.themeSource != ThemeSource.Fixed) null else choice(
                 Symbols.Palette, "Colour", config.themeColor, THEME_COLORS.map { it.first }, { c -> THEME_COLORS.first { it.first == c }.second },
@@ -351,6 +425,13 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
         )),
         SettingCategory(Symbols.Home, "Connected services", listOf(
             action(
+                Symbols.Photos, "Immich",
+                config.immich?.let { "Connected to ${it.server.substringAfter("://")} · select to sign out" }
+                    ?: "Not connected · select to show your photos with the aerials",
+            ) {
+                if (config.immich != null) update { it.copy(immich = null) } else { immichNote = null; immichStep = 1 }
+            },
+            action(
                 Symbols.Home, "Home Assistant",
                 config.homeAssistant?.let { "Connected to ${it.server.substringAfter("://")} · buttons, doorbell" } ?: "Not connected · select to sign in",
             ) { if (config.homeAssistant != null) haOpen = true else { haNote = null; haStep = 1 } },
@@ -398,6 +479,8 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
         layout -> { { LayoutPanel(config, { change -> update(change) }, onDismiss = { layout = false }) } }
         haOpen -> { { HomeAssistantPanel(config, { change -> update(change) }, onDismiss = { haOpen = false }) } }
         kidsAppsOpen -> { { KidsAppsPanel(config, { change -> update(change) }, onDismiss = { kidsAppsOpen = false }) } }
+        historyOpen -> { { HistoryPanel(onDismiss = { historyOpen = false }) } }
+        selfAdbOpen -> { { SelfAdbPanel(onDismiss = { selfAdbOpen = false }) } }
         startupOpen -> { { StartupPanel(config, { change -> update(change) }, onDismiss = { startupOpen = false }) } }
         shortcutsOpen -> { { ShortcutsPanel(config, remoteOn, { change -> update(change) }, onDismiss = { shortcutsOpen = false }) } }
         else -> null
@@ -433,6 +516,27 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
                 }
             },
             onDismiss = { haStep = 0 },
+        )
+    }
+    when (immichStep) {
+        1 -> RenameDialog(
+            "Immich address", current = immichServer.ifEmpty { "http://" }, resetLabel = null,
+            note = immichNote ?: "For example http://192.168.1.10:2283",
+            onSave = { immichServer = Immich.normalize(it); immichStep = if (it.length > 7) 2 else 0 }, onDismiss = { immichStep = 0 },
+        )
+        2 -> RenameDialog(
+            "API key", current = "", resetLabel = null, password = true,
+            note = "Make one in Immich under Account settings, API keys, with asset.read and album.read. Typing it with the Google TV app on your phone is easiest.",
+            onSave = { key ->
+                immichStep = 0
+                scope.launch {
+                    val im = ImmichConfig(immichServer, key.trim())
+                    Immich.check(im)
+                        .onSuccess { update { it.copy(immich = im, ownMedia = if (it.ownMedia == OwnMedia.Off) OwnMedia.Mix else it.ownMedia) } }
+                        .onFailure { immichNote = "Couldn't connect: ${it.message}"; immichStep = 1 }
+                }
+            },
+            onDismiss = { immichStep = 0 },
         )
     }
     when (jfStep) {

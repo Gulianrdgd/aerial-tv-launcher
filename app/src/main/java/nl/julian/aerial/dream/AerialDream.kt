@@ -97,7 +97,7 @@ private fun DreamScreen() {
     Box(Modifier.fillMaxSize()) {
         AerialBackground(
             config = cfg,
-            isDay = weather?.isDay,
+            sun = weather?.sun.orEmpty(),
             onSeed = { seed = it },
             onClip = { clip = it },
         )
@@ -105,6 +105,6 @@ private fun DreamScreen() {
         AerialTheme(if (cfg.themeSource == ThemeSource.Fixed) cfg.themeColor else seed, cfg.textSize / 100f, cfg.highContrast, cfg.themeSource == ThemeSource.Mono, cfg.fontWeight) {
             Ambient(clip, weather, media, cfg.clockFormat, visible = true, info = cfg.ambientInfo, showPlaces = cfg.showPlaces, shiftText = cfg.shiftText, face = cfg.ambientClockFace)
         }
-        NightDim(cfg, weather?.isDay)
+        NightDim(cfg, weather?.sun.orEmpty())
     }
 }

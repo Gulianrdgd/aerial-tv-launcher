@@ -76,7 +76,7 @@ fun AccessDialog(onDismiss: () -> Unit) {
                             .padding(12.dp),
                     )
                     Text(
-                        "Scan the code for step-by-step instructions.",
+                        "Scan the code for step-by-step instructions. No computer? Settings, System, Set up without a computer does it on the TV itself.",
                         style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.align(Alignment.End)) {
@@ -97,7 +97,7 @@ fun AccessDialog(onDismiss: () -> Unit) {
     }
 }
 
-private fun qrBitmap(text: String, size: Int): Bitmap {
+internal fun qrBitmap(text: String, size: Int): Bitmap {
     val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, mapOf(com.google.zxing.EncodeHintType.MARGIN to 0))
     val pixels = IntArray(size * size) { if (m[it % size, it / size]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
     return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)

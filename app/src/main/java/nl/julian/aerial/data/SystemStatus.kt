@@ -15,6 +15,9 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.TrafficStats
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -96,3 +99,45 @@ fun wifiBarsFlow(context: Context): Flow<Int?> = callbackFlow {
     cm.registerDefaultNetworkCallback(callback)
     awaitClose { cm.unregisterNetworkCallback(callback) }
 }.distinctUntilChanged()
+
+/** True while any VPN is up, whether or not it carries Aerial's own traffic. */
+fun vpnFlow(context: Context): Flow<Boolean> = callbackFlow {
+    val cm = context.getSystemService(ConnectivityManager::class.java)
+    val up = mutableSetOf<Network>()
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { synchronized(up) { up += network; trySend(up.isNotEmpty()) } }
+        override fun onLost(network: Network) { synchronized(up) { up -= network; trySend(up.isNotEmpty()) } }
+    }
+    trySend(false)
+    val request = NetworkRequest.Builder()
+        .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+        .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        .build()
+    cm.registerNetworkCallback(request, callback)
+    awaitClose { cm.unregisterNetworkCallback(callback) }
+}.distinctUntilChanged()
+
+/** Bytes per second the whole TV is downloading, sampled every 2 seconds; null where the TV doesn't count traffic. */
+fun downloadRateFlow(): Flow<Long?> = flow {
+    var last = TrafficStats.getTotalRxBytes()
+    if (last == TrafficStats.UNSUPPORTED.toLong()) {
+        emit(null)
+        return@flow
+    }
+    var at = SystemClock.elapsedRealtime()
+    while (true) {
+        delay(2_000)
+        val now = TrafficStats.getTotalRxBytes()
+        val time = SystemClock.elapsedRealtime()
+        emit(((now - last).coerceAtLeast(0) * 1000 / (time - at).coerceAtLeast(1)))
+        last = now
+        at = time
+    }
+}.flowOn(Dispatchers.IO)
+
+/** A download rate as "820 KB/s" or "12.4 MB/s" (decimal units, as speed tests show them). */
+fun formatRate(bytesPerSecond: Long): String = when {
+    bytesPerSecond < 1_000_000 -> "${bytesPerSecond / 1000} KB/s"
+    bytesPerSecond < 100_000_000 -> "%.1f MB/s".format(bytesPerSecond / 1e6)
+    else -> "${bytesPerSecond / 1_000_000} MB/s"
+}

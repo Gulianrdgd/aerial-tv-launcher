@@ -1,5 +1,10 @@
 package nl.julian.aerial.ui.menus
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import nl.julian.aerial.data.withReadyLook
+import nl.julian.aerial.data.look
+import nl.julian.aerial.data.READY_LOOKS
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,7 +56,6 @@ import nl.julian.aerial.data.LauncherConfig
 import nl.julian.aerial.data.NowPlayingRepository
 import nl.julian.aerial.data.WatchNextRepository
 import nl.julian.aerial.remote.RemoteButtonsService
-import nl.julian.aerial.theme.EyebrowStyle
 import nl.julian.aerial.theme.FluidEasing
 import nl.julian.aerial.theme.LocalSurfaces
 import nl.julian.aerial.theme.Symbols
@@ -60,7 +64,6 @@ import nl.julian.aerial.theme.topHighlight
 import nl.julian.aerial.ui.FocusSurface
 import nl.julian.aerial.ui.Text
 import nl.julian.aerial.ui.isDefaultHome
-import nl.julian.aerial.ui.tr
 import nl.julian.aerial.ui.widgets.startSafely
 
 /** Outer radius of the card; the inner core is inset by [SHELL] and keeps its curve concentric. */
@@ -82,6 +85,7 @@ fun SetupWizard(config: LauncherConfig, update: ((LauncherConfig) -> LauncherCon
     var step by remember { mutableIntStateOf(0) }
     var cityDialog by remember { mutableStateOf(false) }
     var accessDialog by remember { mutableStateOf(false) }
+    var selfAdbOpen by remember { mutableStateOf(false) }
     // Re-checked whenever we come back from the TV's own settings.
     var isHome by remember { mutableStateOf(isDefaultHome(context)) }
     var watchNext by remember { mutableStateOf(WatchNextRepository.hasAccess(context)) }
@@ -93,7 +97,7 @@ fun SetupWizard(config: LauncherConfig, update: ((LauncherConfig) -> LauncherCon
         onPauseOrDispose { }
     }
     val askWatchNext = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { watchNext = it }
-    val last = 6
+    val last = 7
 
     // The card rises into place once, when the wizard opens.
     val entrance = remember { Animatable(0f) }
@@ -119,9 +123,9 @@ fun SetupWizard(config: LauncherConfig, update: ((LauncherConfig) -> LauncherCon
                     .padding(horizontal = 32.dp, vertical = 28.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    StepEyebrow(step + 1, last + 1)
-                    Spacer(Modifier.weight(1f))
                     ProgressDots(step, last + 1)
+                    Spacer(Modifier.weight(1f))
+                    StepCount(step + 1, last + 1)
                 }
                 Spacer(Modifier.height(20.dp))
 
@@ -143,6 +147,7 @@ fun SetupWizard(config: LauncherConfig, update: ((LauncherConfig) -> LauncherCon
                         onHome = { context.startSafely(Intent(Settings.ACTION_HOME_SETTINGS)) },
                         onWatchNext = { askWatchNext.launch(WatchNextRepository.PERMISSION) },
                         onNowPlaying = { accessDialog = true },
+                        onSelfAdb = { selfAdbOpen = true },
                         onRemote = { context.startSafely(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                         onCity = { cityDialog = true },
                         onBack = { step-- },
@@ -159,6 +164,7 @@ fun SetupWizard(config: LauncherConfig, update: ((LauncherConfig) -> LauncherCon
         onDismiss = { cityDialog = false },
     )
     if (accessDialog) AccessDialog(onDismiss = { accessDialog = false })
+    if (selfAdbOpen) SelfAdbPanel(onDismiss = { selfAdbOpen = false })
 }
 
 @Composable
@@ -173,6 +179,7 @@ private fun StepPage(
     onHome: () -> Unit,
     onWatchNext: () -> Unit,
     onNowPlaying: () -> Unit,
+    onSelfAdb: () -> Unit,
     onRemote: () -> Unit,
     onCity: () -> Unit,
     onBack: () -> Unit,
@@ -186,8 +193,9 @@ private fun StepPage(
         1 -> "Language & region" to "Your language, how the time and temperature are shown, and where the weather is for."
         2 -> "Home button" to "Aerial works best as the app the Home button opens."
         3 -> "Aerials" to "What plays behind the home screen and as the screensaver."
-        4 -> "Home screen" to "How your apps look."
-        5 -> "Access" to "Optional extras that need permission from the TV."
+        4 -> "Your look" to "A look to start from; it changes behind this window as you choose."
+        5 -> "Home screen" to "What sits around your apps."
+        6 -> "Access" to "Optional extras that need permission from the TV."
         else -> "All set" to "Enjoy the view. Hold OK on an app for more options, and find the rest in Settings."
     }
     val first = remember { FocusRequester() }
@@ -203,8 +211,10 @@ private fun StepPage(
         Text(intro, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(20.dp))
 
+        // The rows take what height is left and scroll; the buttons below always keep their size.
         Column(
-            (if (buttonsOnly) Modifier else Modifier.focusRequester(first)).focusGroup(),
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                .then(if (buttonsOnly) Modifier else Modifier.focusRequester(first)).focusGroup(),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             when (step) {
@@ -235,19 +245,23 @@ private fun StepPage(
                     MenuRow(Symbols.Moon, "Day and night", value = config.aerialTime.label, onClick = { update { it.copy(aerialTime = it.aerialTime.next()) } })
                     MenuRow(Symbols.MediaPlayer, "Video quality", value = config.videoQuality.label, onClick = { update { it.copy(videoQuality = it.videoQuality.next()) } })
                 }
-                4 -> {
+                4 -> LookCards(READY_LOOKS, config.look()) { ready -> update { it.withReadyLook(ready.look) } }
+                5 -> {
+                    MenuRow(
+                        Symbols.Layout, "Top Shelf",
+                        value = if (config.topShelf) "On · select to turn off" else "Off · what the app you focus in the dock offers, above it",
+                        onClick = {
+                            if (!config.topShelf && !watchNext) onWatchNext()
+                            update { it.copy(topShelf = !it.topShelf) }
+                        },
+                    )
                     MenuRow(
                         Symbols.Grid, "Tile size",
                         value = when (config.tilesPerRow) { 4 -> "Large, 4 per row"; 5 -> "Medium, 5 per row"; else -> "Normal, 6 per row" },
                         onClick = { update { it.copy(tilesPerRow = if (it.tilesPerRow <= 4) 6 else it.tilesPerRow - 1) } },
                     )
-                    MenuRow(
-                        Symbols.Style, "Tile style", value = if (config.tintedTiles) "Tinted to the aerial" else "App banners",
-                        onClick = { update { it.copy(tintedTiles = !it.tintedTiles) } },
-                    )
-                    MenuRow(Symbols.Blur, "Panels", value = config.glass.label, onClick = { update { it.copy(glass = it.glass.next()) } })
                 }
-                5 -> {
+                6 -> {
                     MenuRow(
                         Symbols.Play, "Continue Watching", value = if (watchNext) "On" else "Off · select to allow",
                         onClick = { if (!watchNext) onWatchNext() },
@@ -259,24 +273,29 @@ private fun StepPage(
                         onClick = { if (!nowPlaying) onNowPlaying() },
                     )
                     MenuRow(
+                        Symbols.Computer, "Set up without a computer",
+                        value = "What otherwise needs adb from a computer, done by the TV itself",
+                        onClick = onSelfAdb,
+                    )
+                    MenuRow(
                         Symbols.Remote, "Remote buttons", value = if (remoteOn) "On" else "Off · for TVs where Input or Home stop working",
                         onClick = { if (!remoteOn) onRemote() },
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                when (step) {
-                    0 -> DialogButton("Skip", primary = false, onClick = onSkip)
-                    last -> {}
-                    else -> DialogButton("Back", primary = false, onClick = onBack)
-                }
-                ArrowButton(
-                    when (step) { 0 -> "Start"; last -> "Finish"; else -> "Next" },
-                    modifier = if (buttonsOnly) Modifier.focusRequester(first) else Modifier,
-                    onClick = onNext,
-                )
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+            when (step) {
+                0 -> DialogButton("Skip", primary = false, onClick = onSkip)
+                last -> {}
+                else -> DialogButton("Back", primary = false, onClick = onBack)
             }
+            ArrowButton(
+                when (step) { 0 -> "Start"; last -> "Finish"; else -> "Next" },
+                modifier = if (buttonsOnly) Modifier.focusRequester(first) else Modifier,
+                onClick = onNext,
+            )
         }
     }
     LaunchedEffect(Unit) {
@@ -286,17 +305,10 @@ private fun StepPage(
     }
 }
 
-/** "STEP 2 OF 7" in a small pill, like the eyebrow labels on the home screen's tiles. */
+/** "2 of 7", quiet beside the dots, in the same muted label style as the rest of Aerial. */
 @Composable
-private fun StepEyebrow(step: Int, total: Int) {
-    val cs = MaterialTheme.colorScheme
-    Box(
-        Modifier
-            .background(cs.primaryContainer.copy(alpha = 0.55f), CircleShape)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
-    ) {
-        Text(tr("Step $step of $total").uppercase(), style = EyebrowStyle, color = cs.onPrimaryContainer)
-    }
+private fun StepCount(step: Int, total: Int) {
+    Text("$step of $total", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** One dot per step; the current one stretches into a pill, the ones done stay lit. */

@@ -9,6 +9,30 @@ Two rules hold for all of it:
 - **Free, with nothing locked.** No paid tier, no licence check and no dependency on the Play Store, so features never disappear after a sideload or an update.
 - **Simple first.** The main settings stay short. Everything else goes under "More options", with a few ready-made looks to start from.
 
+## 1.0
+
+1.0 is about trust more than features: Aerial stays Home, keeps your settings, and is easy to install without a computer. In this order:
+
+### Trust
+
+- [x] **Settings that can't be wiped.** A setting Aerial doesn't recognise (from a newer or older version) falls back to its default on its own instead of resetting everything, and settings it doesn't know at all are kept when it saves. A damaged file is copied aside before anything is written. A copy is kept each day and for each version of Aerial (the last 10): Settings > System > Earlier settings.
+- [x] **Crash reports, without a server.** A crash is saved on the TV. On the next start a panel shows what the report says, with a QR code that opens a GitHub issue with the details filled in; server addresses and IPs are left out. Nothing is sent from the TV.
+- [x] **Focus tests.** Instrumented D-pad tests for the paths a remote takes: Home to the dock, down through every row and back, Settings and Back, a folder, the setup wizard (`./gradlew :app:connectedDebugAndroidTest`). They found two places focus got lost: closing a folder and finishing the setup wizard both left it on the weather tile; both now go back where you were.
+- [x] **Setup without a computer.** Settings > System > Set up without a computer: over the TV's network debugging, after the TV asks to allow it once, Aerial turns on notification access, compiles itself and (if chosen) switches off the stock launcher. Wireless debugging's pairing code is a different route that's awkward on a TV and needs 3.5 to 10 MB of crypto; this one adds about 1.2 MB. Also in the setup wizard and on the "Aerial isn't your Home app" notice.
+- [ ] **Tested on real TVs.** A 1 GB Chromecast with Google TV, a TCL on Android 14, a Sony, a Philips and a Shield: Home after a reboot, waking from standby, the remote with the accessibility service on, memory on the smallest one.
+
+### Three features
+
+- [x] **Top Shelf.** Focus an app in the dock and its own rows (the preview channels apps publish: Netflix's Top 10, Disney+'s picks...) fill the space above it, artwork only, as on an Apple TV. Settings > Home screen > Top Shelf.
+- [x] **Search.** The search button in the top bar (Settings > Top bar) finds apps, folders, inputs, live channels and Continue Watching as you type, or speak with the keyboard's microphone. Enter opens the best match; the last row passes the words to the TV's own search.
+- [x] **Your own artwork.** Hold OK on an app, Artwork: from a link, a photo on a USB stick or SD card, or a file where the TV has a picker. Wide pictures fill the tile, logos sit in the middle. The image is kept by Aerial, so the stick can go.
+
+### Polish
+
+- [x] **A first start worth seeing.** The setup wizard offers four ready-made looks (Aerial, Frosted glass, Cinema, Playful) that change the home screen behind it as you choose, and the Top Shelf; the looks are also in Settings > Looks.
+- [x] **TalkBack.** Every control on the home screen and in Settings has a name; switches say whether they're on, the chosen look says it's selected, and cards no longer read their title twice.
+- [ ] **Easy to find.** IzzyOnDroid, then F-Droid, and a one-page site with the install guide and screenshots.
+
 ## Setup and settings
 
 - [x] **Setup wizard.** On first start: Home app, aerials, clock and weather, home screen, access. Settings > More options > System > Run setup again.
@@ -24,12 +48,17 @@ Two rules hold for all of it:
 - [x] **Plex row.** Sign in with a code at plex.tv/link (More options > System) for a row with On Deck. A card opens the Plex app.
 - [x] **Background links.** Add the address of a video, a live stream (HLS, such as a webcam) or a photo, played with your own photos and videos.
 - [ ] **Unsplash backgrounds.** Photos from Unsplash (needs an API key).
+- [x] **Live TV row.** Channels from the TV's tuner and live TV apps, sorted the way a remote counts, with what's on now and how far in it is. A card tunes in. Settings > Home screen > Live TV; uses the same TV listings access as Continue Watching.
+- [x] **Immich photos.** Sign in with an API key (Settings > Connected services) to show your Immich photos with or instead of the aerials: all photos, favourites or one album, a new random set every hour, captioned with place and date.
+- [x] **Picture adjustments.** Brightness, colour (as filmed, softer, black and white) and blur for the picture behind everything, aerials and photos alike (Settings > Aerials).
+- [x] **VPN and download speed.** Status icons next to the date: a lock while a VPN is up, and how fast the TV is downloading.
+- [ ] **Plugin API.** Let other apps provide backgrounds or rows; Being designed.
 - [x] **Tile size.** Normal (6 per row), medium (5) or large (4).
 - [x] **Hidden from recent apps.** Keep Aerial out of the recent apps screen. Choices: on or off.
 
 ## Everyday use
 
-- [x] **Day and night aerials.** Tag each clip as day or night, the same way clips are tagged by scenery, and play day clips during the day and night clips after sunset. Choices: follow the sun, day only, night only, any time.
+- [x] **Day and night aerials.** Tag each clip as dawn, day, dusk or night, the same way clips are tagged by scenery. "Follow the sun" plays sunrises around sunrise, sunsets around sunset and night clips once it's dark, from the weather's sunrise and sunset times, checked every minute. Choices: follow the sun, day only, night only, any time.
 - [x] **System screensaver.** Provide an Android screensaver (DreamService) so the TV's own idle timer shows the aerials over any app, not only on the home screen. Choices: what it shows (clock, weather, clip name, Now Playing).
 - [x] **Inputs in the dock.** Pin an input such as "HDMI 2 · PlayStation" to the dock and switch to it with one press. Choices: which inputs, and where they sit in the dock.
 - [x] **Favourite or skip a clip.** Hold OK during the screensaver to like a clip or never see it again. Choices: play favourites only, or favourites more often; a list in Settings to undo skips.
@@ -52,7 +81,7 @@ Two rules hold for all of it:
 ## The home screen
 
 - [x] **Weather details.** Select the weather tile to see the forecast for the coming hours and days. Choices: hourly, daily, or both.
-- [x] **Night mode.** Dim the panels and the video in the evening. Choices: after sunset or 22:00 to 07:00, how much to dim (20, 40 or 60%).
+- [x] **Night mode.** Dim the panels and the video in the evening. Choices: once it's dark (half an hour after sunset, from the weather's sunrise and sunset times) or 22:00 to 07:00, how much to dim (20, 40 or 60%).
 - [x] **Recently used.** Order All apps by how often they're opened, or add a Recent row. Choices: your order or most used first; Recent row on or off.
 - [x] **Sleep timer and picture off.** Quick settings to put the TV to standby after 30, 60 or 90 minutes (through the Remote buttons accessibility service, the only way an app can), and to black out the picture while sound keeps playing.
 - [x] **Status icons.** Small icons next to the date for the network (Wi-Fi, Ethernet or offline), Bluetooth, and a warning when storage is almost full. Wi-Fi shows its signal in bars (Android 10 and newer). Choices: each icon separately.

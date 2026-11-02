@@ -3,6 +3,8 @@ package nl.julian.aerial.data
 import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
+import nl.julian.aerial.ui.widgets.startSafely
+import android.util.Log
 import android.content.Context
 import android.os.Build
 import android.service.notification.NotificationListenerService
@@ -77,10 +79,16 @@ object NotificationsRepository {
             n.category != Notification.CATEGORY_TRANSPORT
     }
 
-    /** Opens the notification's target (as the app intended) and clears it if it auto-cancels. */
-    fun open(n: TvNotification) {
-        val intent = n.contentIntent ?: return
-        runCatching {
+    /**
+     * Opens the notification's target (as the app intended) and clears it if
+     * it auto-cancels. Where that can't show anything, the app itself opens:
+     * the notification has no target, sending it fails, or the target is a
+     * broadcast or service meant to open a screen in turn, which Android 12+
+     * only allows when tapped in the system's own panel, not from a launcher.
+     */
+    fun open(context: Context, n: TvNotification) {
+        val intent = n.contentIntent
+        val sent = intent != null && runCatching {
             if (Build.VERSION.SDK_INT >= 34) {
                 // The launcher is in front, so it may start the app on the sender's behalf.
                 val options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
@@ -90,7 +98,9 @@ object NotificationsRepository {
             } else {
                 intent.send()
             }
-        }
+        }.onFailure { Log.w("Aerial", "notification target failed: ${it.message}") }.isSuccess
+        val opensScreen = sent && (Build.VERSION.SDK_INT < 31 || intent!!.isActivity)
+        if (!opensScreen) AppRepository.launchIntent(context, n.pkg)?.let { context.startSafely(it) }
         if (n.autoCancel) dismiss(n)
     }
 

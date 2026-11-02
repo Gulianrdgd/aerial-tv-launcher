@@ -30,6 +30,9 @@ import nl.julian.aerial.data.networkFlow
 import nl.julian.aerial.data.lowStorageFlow
 import nl.julian.aerial.data.bluetoothOnFlow
 import nl.julian.aerial.data.NetKind
+import nl.julian.aerial.data.vpnFlow
+import nl.julian.aerial.data.downloadRateFlow
+import nl.julian.aerial.data.formatRate
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.Immutable
@@ -93,7 +96,8 @@ import java.util.Locale
 private val BAR_HEIGHT = 140.dp
 private val BAR_RADIUS: Dp @Composable get() = PANEL_RADIUS
 private val BAR_INSET = 12.dp
-internal val INNER: Dp @Composable get() = BAR_RADIUS - BAR_INSET
+// Never below a small curve: with Square corners the bar's radius is smaller than its inset.
+internal val INNER: Dp @Composable get() = (BAR_RADIUS - BAR_INSET).coerceAtLeast(4.dp)
 /** Every tile in the bar shares this inner padding. */
 internal val TILE_PADDING = 16.dp
 
@@ -235,11 +239,14 @@ private fun ClockTile(format: ClockFormat, face: ClockFace, modifier: Modifier, 
 
 /** Which status icons the top bar shows. */
 @Immutable
-data class StatusIcons(val network: Boolean = false, val bluetooth: Boolean = false, val storage: Boolean = false)
+data class StatusIcons(
+    val network: Boolean = false, val bluetooth: Boolean = false, val storage: Boolean = false,
+    val vpn: Boolean = false, val speed: Boolean = false,
+)
 
 @Composable
 private fun StatusRow(show: StatusIcons) {
-    if (!show.network && !show.bluetooth && !show.storage) return
+    if (!show.network && !show.bluetooth && !show.storage && !show.vpn && !show.speed) return
     val app = LocalContext.current.applicationContext
     val net by remember { networkFlow(app) }.collectAsStateWithLifecycle(NetKind.Other)
     val bt by remember { bluetoothOnFlow(app) }.collectAsStateWithLifecycle(null)
@@ -260,6 +267,17 @@ private fun StatusRow(show: StatusIcons) {
     }
     if (show.bluetooth && bt == true) icon(Symbols.Bluetooth, "Bluetooth on", tint)
     if (show.storage && low) icon(Symbols.Storage, "Storage almost full", MaterialTheme.colorScheme.error)
+    if (show.vpn) {
+        val vpn by remember { vpnFlow(app) }.collectAsStateWithLifecycle(false)
+        if (vpn) icon(Symbols.Vpn, "VPN on", tint)
+    }
+    if (show.speed) {
+        val rate by remember { downloadRateFlow() }.collectAsStateWithLifecycle(null)
+        rate?.let {
+            icon(Symbols.Speed, "Download speed", tint)
+            Text(formatRate(it), style = MaterialTheme.typography.labelLarge, color = tint, maxLines = 1)
+        }
+    }
 }
 
 @Composable
@@ -327,7 +345,7 @@ private fun ControlRail(
 ) {
     val tile = RoundedCornerShape(INNER)
     // Inner corners stay small; outer ones match the tile (inset by the 4dp padding).
-    val outer = INNER - 4.dp
+    val outer = (INNER - 4.dp).coerceAtLeast(0.dp)
     val inner = 8.dp
     val first = if (stacked) RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
     else RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner)

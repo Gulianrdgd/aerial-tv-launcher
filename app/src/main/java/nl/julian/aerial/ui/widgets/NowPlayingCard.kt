@@ -1,5 +1,8 @@
 package nl.julian.aerial.ui.widgets
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import nl.julian.aerial.theme.panel
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.LinearEasing
@@ -72,34 +75,38 @@ fun NowPlayingCard(
             .padding(inset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(84.dp).clip(RoundedCornerShape(radius - inset)).background(cs.secondaryContainer)) {
+        // As tall as the card allows, and square: the top bar sets the card's height.
+        Box(Modifier.heightIn(max = 84.dp).fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape((radius - inset).coerceAtLeast(0.dp))).background(cs.secondaryContainer)) {
             if (media.art != null) {
                 Image(media.art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else if (media.artUri != null) {
                 AsyncImage(media.artUri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
-        // Title, artist and progress each get the full width; the buttons sit below.
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(
-                media.title, style = MaterialTheme.typography.titleSmall, color = cs.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            media.artist?.let {
+        // Title and artist, then the buttons and the progress on one line. Stacked
+        // under each other they need more height than the top bar gives the
+        // card, and the buttons got squeezed into flat slivers.
+        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column {
                 Text(
-                    it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                    media.title, style = MaterialTheme.typography.titleSmall, color = cs.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                media.artist?.let {
+                    Text(
+                        it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            WavyProgress(media, Modifier.padding(top = 4.dp).fillMaxWidth().height(10.dp))
             Row(
-                Modifier.padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SkipButton(Symbols.SkipPrevious, "Previous") { media.previous() }
                 PlayPauseButton(media.playing) { media.playPause() }
                 SkipButton(Symbols.SkipNext, "Next") { media.next() }
+                WavyProgress(media, Modifier.padding(start = 6.dp).weight(1f).height(10.dp))
             }
         }
     }
@@ -129,11 +136,16 @@ private fun WavyProgress(media: NowPlaying, modifier: Modifier) {
 
         path.reset()
         path.moveTo(stroke / 2, mid)
+        // The wave eases to flat over half a wavelength at both ends, so its start
+        // and its tip stay on the line instead of bobbing (and seeming to skip).
+        val ramp = wavelength / 2
         var x = stroke / 2
-        while (x <= split) {
-            path.lineTo(x, mid + amp * sin(2 * PI * (x / wavelength - phase)).toFloat())
+        while (x < split) {
+            val ease = minOf(1f, (x - stroke / 2) / ramp, (split - x) / ramp).coerceAtLeast(0f)
+            path.lineTo(x, mid + ease * amp * sin(2 * PI * (x / wavelength - phase)).toFloat())
             x += 2f
         }
+        if (split > stroke / 2) path.lineTo(split, mid)
         drawPath(path, cs.primary, style = Stroke(stroke, cap = StrokeCap.Round))
         val trackStart = split + gap + stroke
         if (trackStart < size.width - stroke) {
@@ -152,14 +164,14 @@ private fun PlayPauseButton(playing: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(corner),
         container = cs.primary,
-        modifier = Modifier.width(48.dp).height(32.dp),
+        modifier = Modifier.width(44.dp).height(BUTTON),
         focusedScale = 1.1f,
     ) { focused ->
         Icon(
             painterResource(if (playing) Symbols.Pause else Symbols.Play),
             contentDescription = if (playing) "Pause" else "Play",
             tint = if (focused) cs.inverseOnSurface else cs.onPrimary,
-            modifier = Modifier.align(Alignment.Center).size(22.dp),
+            modifier = Modifier.align(Alignment.Center).size(20.dp),
         )
     }
 }
@@ -170,9 +182,12 @@ private fun SkipButton(@DrawableRes icon: Int, label: String, onClick: () -> Uni
         onClick = onClick,
         shape = CircleShape,
         container = LocalSurfaces.current.highest,
-        modifier = Modifier.size(32.dp),
+        modifier = Modifier.size(BUTTON),
         focusedScale = 1.12f,
     ) {
-        Icon(painterResource(icon), contentDescription = label, modifier = Modifier.align(Alignment.Center).size(18.dp))
+        Icon(painterResource(icon), contentDescription = label, modifier = Modifier.align(Alignment.Center).size(16.dp))
     }
 }
+
+/** Height of the player's buttons: with the title and artist, it fits the top bar's card without squeezing. */
+private val BUTTON = 28.dp

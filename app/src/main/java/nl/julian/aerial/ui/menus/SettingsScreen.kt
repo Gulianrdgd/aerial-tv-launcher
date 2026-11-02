@@ -1,5 +1,10 @@
 package nl.julian.aerial.ui.menus
 
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -336,7 +341,9 @@ private fun ItemRow(item: SettingItem, requester: FocusRequester, onFocused: () 
     val track = Modifier.onFocusChanged { if (it.isFocused) onFocused() }
     when (item) {
         is SettingItem.Toggle -> MenuRow(
-            item.icon, item.title, value = item.description, focusRequester = requester, modifier = track,
+            item.icon, item.title, value = item.description, focusRequester = requester,
+            // TalkBack: a switch, and whether it's on (the knob is only drawn).
+            modifier = track.semantics { role = Role.Switch; toggleableState = ToggleableState(item.checked) },
             onClick = item.onToggle,
             trailing = { Switch(item.checked) },
         )

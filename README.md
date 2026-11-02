@@ -96,7 +96,9 @@ adb shell pm disable-user --user 0 com.google.android.tvlauncher
 
 ### Without a computer
 
-You can install Aerial on the TV itself. Now Playing and notifications stay off until you run the adb command from step 4 some day, and on some TVs the Home button keeps opening the stock launcher.
+You can install Aerial on the TV itself. Afterwards, Aerial can do what the adb commands above do, on the TV itself: Settings › System › Set up without a computer. It turns on Now Playing and notifications, compiles Aerial, and if you choose, switches off the stock launcher.
+
+It needs the TV's **network debugging**: open the TV's settings, About, select Build seven times, then turn on Network debugging in Developer options (on Fire TV: ADB debugging). Wireless debugging, the pairing-code kind from Android 11, isn't used. When you select Set up, the TV asks "Allow USB debugging?" for a computer: that's Aerial; choose Allow. Aerial runs only those steps and disconnects. Developer options › Revoke debugging authorisations takes the permission back.
 
 - **Downloader app:** install Downloader (free, from AFTVnews) from the Play Store on your TV, open it and enter `github.com/Gulianrdgd/aerial-tv-launcher/releases/latest/download/aerial.apk`. When the TV asks, let Downloader install apps from unknown sources, then choose Install.
 - **USB stick:** download [aerial.apk](https://github.com/Gulianrdgd/aerial-tv-launcher/releases/latest/download/aerial.apk) on a computer and copy it to the stick. Plug it into the TV and open the file with a file manager app such as X-plore or File Commander. Allow the file manager to install apps when asked.
@@ -137,6 +139,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 `-PlocalSign` signs the build with your local debug key. Without it the release build is unsigned.
 
 Run the unit tests with `./gradlew :app:testDebugUnitTest`.
+
+The focus tests walk the home screen, Settings, a folder and the setup wizard with real D-pad presses, on an emulator or TV connected over adb: `./gradlew :app:connectedDebugAndroidTest`. They put the device's settings back afterwards, but Gradle uninstalls Aerial when they finish, so use a test device.
 
 GitHub Actions builds and tests every push. When a `v*` tag is pushed it also signs a release APK and attaches it to the release, but only if the repository has these secrets: `KEYSTORE_BASE64` (the keystore, base64-encoded), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. Use the same key as earlier releases, or the new APK won't install over the old one.
 

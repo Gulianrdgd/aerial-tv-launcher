@@ -11,6 +11,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Only for libadb-android (setup without a computer); nothing else comes from JitPack.
+        maven("https://jitpack.io") { content { includeGroup("com.github.MuntashirAkon") } }
     }
 }
 

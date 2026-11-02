@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import java.time.LocalTime
+import kotlinx.serialization.json.JsonObject
+import java.io.File
 
 /** What the aerials show, matching the `k` tag in aerials.json. */
 enum class Scenery(val label: String, val kind: String?) {
@@ -31,6 +31,12 @@ enum class VideoQuality(val label: String) { HD("1080p"), UHD("4K"), Hdr("4K HDR
 
 /** Photos and videos from a USB stick or SD card, besides or instead of the aerials. */
 enum class OwnMedia(val label: String) { Off("Off"), Mix("Mixed with the aerials"), Only("Instead of the aerials") }
+
+/** The picture's colour: as filmed, softer, or black and white. */
+enum class PictureColour(val label: String) { Full("As filmed"), Soft("Softer"), Mono("Black and white") }
+
+/** A blur over the picture, so the panels stand out. */
+enum class PictureBlur(val label: String) { Off("Off"), Soft("Soft"), Strong("Strong") }
 
 /** What selecting the weather tile shows. [Off] leaves the tile display-only. */
 enum class WeatherDetails(val label: String) { Both("Next hours and days"), Hourly("Next hours"), Daily("Next days"), Off("Off") }
@@ -67,7 +73,7 @@ val THEME_COLORS = listOf(
 
 /** The home screen's sections below the top bar, in the order the user chose. */
 enum class HomeSection(val label: String) {
-    Dock("Dock"), WatchNext("Continue watching"), Jellyfin("Jellyfin"), Plex("Plex"), Home("Home Assistant"), Recent("Recent"), Apps("All apps"), Quick("Quick settings"),
+    Dock("Dock"), WatchNext("Continue watching"), Jellyfin("Jellyfin"), Plex("Plex"), LiveTv("Live TV"), Home("Home Assistant"), Recent("Recent"), Apps("All apps"), Quick("Quick settings"),
 }
 
 /** The quick settings tiles. */
@@ -126,11 +132,17 @@ data class LauncherConfig(
     val hidden: Set<String> = emptySet(),
     /** Names the user gave apps, by package. */
     val names: Map<String, String> = emptyMap(),
+    /** Apps with your own artwork (see Artwork), shown instead of their banner. */
+    val artwork: Set<String> = emptySet(),
     /** Apps shown with their icon and name instead of their banner. */
     val iconOnly: Set<String> = emptySet(),
     /** Package of the icon pack to use, or null for the apps' own icons. */
     val iconPack: String? = null,
     val folders: List<Folder> = emptyList(),
+    /** The Top Shelf: the focused dock app's own rows, above the dock. */
+    val topShelf: Boolean = false,
+    /** A Live TV row: channels from the tuner and live TV apps, with what's on now. */
+    val liveTv: Boolean = false,
     /** Apps left out of Continue Watching. */
     val watchNextHidden: Set<String> = emptySet(),
     val scenery: Scenery = Scenery.All,
@@ -146,10 +158,16 @@ data class LauncherConfig(
     /** Screensaver: move the text a little every few minutes, so it can't burn into an OLED panel. */
     val shiftText: Boolean = false,
     val ownMedia: OwnMedia = OwnMedia.Off,
+    /** The picture behind everything: brightness in percent, colour and blur. */
+    val pictureBrightness: Int = 100,
+    val pictureColour: PictureColour = PictureColour.Full,
+    val pictureBlur: PictureBlur = PictureBlur.Off,
     /** How long each of your own photos stays on screen. */
     val photoSeconds: Int = 15,
     /** Web links to videos, live streams or photos, played with your own media. */
     val links: List<String> = emptyList(),
+    /** Photos from an Immich server, played as your own media; null = not connected. */
+    val immich: ImmichConfig? = null,
     val nightMode: NightMode = NightMode.Off,
     val appOrder: AppOrder = AppOrder.Manual,
     /** Section order; sections missing here (added in a later version) follow in their default order. */
@@ -245,6 +263,9 @@ data class LauncherConfig(
     val statusBluetooth: Boolean = false,
     /** Only shows when the TV is running low on storage. */
     val statusStorage: Boolean = false,
+    /** Top bar: a lock while a VPN is up, and how fast the TV is downloading. */
+    val statusVpn: Boolean = false,
+    val statusSpeed: Boolean = false,
     /** Top bar: inputs, alerts and settings as a narrow column of icons. */
     val compactButtons: Boolean = false,
     val clockFormat: ClockFormat = ClockFormat.System,
@@ -255,26 +276,60 @@ data class LauncherConfig(
     val weatherCity: String = "",
 )
 
+/** The light outside, matching the `d` tags in aerials.json. */
+enum class SunPhase(val tag: String) { Dawn("dawn"), Day("day"), Dusk("dusk"), Night("night") }
+
+private const val MINUTE = 60_000L
+
 /**
- * "day" or "night" for [AerialTime], or null for any time. [isDay] comes
- * from the weather (it knows sunrise and sunset); until it loads, the
- * clock decides.
+ * The light at [now] from the sunrise and sunset times in [sun]: dawn from
+ * half an hour before sunrise to an hour after, dusk from an hour before
+ * sunset to half an hour after (about when it's dark). Without sun times,
+ * the clock guesses from [hour].
  */
-fun LauncherConfig.aerialTimeTag(isDay: Boolean?): String? = when (aerialTime) {
-    AerialTime.Any -> null
-    AerialTime.Day -> "day"
-    AerialTime.Night -> "night"
-    AerialTime.Sun -> if (isDay ?: (LocalTime.now().hour in 7..18)) "day" else "night"
+fun sunPhase(now: Long, sun: List<SunDay>, hour: Int): SunPhase {
+    // The first day whose dusk hasn't ended yet: today, or tomorrow late in the evening.
+    val day = sun.firstOrNull { now < it.set + 30 * MINUTE } ?: return when (hour) {
+        6 -> SunPhase.Dawn
+        in 7..16 -> SunPhase.Day
+        17 -> SunPhase.Dusk
+        else -> SunPhase.Night
+    }
+    return when {
+        now < day.rise - 30 * MINUTE -> SunPhase.Night
+        now < day.rise + 60 * MINUTE -> SunPhase.Dawn
+        now < day.set - 60 * MINUTE -> SunPhase.Day
+        else -> SunPhase.Dusk
+    }
 }
 
-/** True while [NightMode] should dim the screen; [isDay] is from the weather, null until it loads. */
-fun LauncherConfig.isNight(isDay: Boolean?): Boolean {
-    val hour = LocalTime.now().hour
-    return when (nightMode) {
-        NightMode.Off -> false
-        NightMode.Sun -> !(isDay ?: (hour in 7..18))
-        NightMode.Late -> hour >= 22 || hour < 7
+/**
+ * Which clips fit [AerialTime] now: sets of `d` tags, the best first, the
+ * next used where the scenery has none of the first. Null for any time.
+ * "Day only" includes sunrises and "Night only" sunsets, as before dusk and
+ * dawn had tags of their own.
+ */
+fun LauncherConfig.aerialTimes(phase: SunPhase): List<Set<String>>? = when (aerialTime) {
+    AerialTime.Any -> null
+    AerialTime.Day -> listOf(setOf("day", "dawn"))
+    AerialTime.Night -> listOf(setOf("night", "dusk"))
+    AerialTime.Sun -> when (phase) {
+        SunPhase.Dawn -> listOf(setOf("dawn"), setOf("day"))
+        SunPhase.Day -> listOf(setOf("day"))
+        SunPhase.Dusk -> listOf(setOf("dusk"), setOf("night"))
+        SunPhase.Night -> listOf(setOf("night"))
     }
+}
+
+/**
+ * True while [NightMode] should dim the screen at [now]. "After sunset" waits
+ * until it's dark (the same night as the aerials, from [sun]: half an hour
+ * after sunset to half an hour before sunrise).
+ */
+fun LauncherConfig.isNight(now: Long, sun: List<SunDay>, hour: Int): Boolean = when (nightMode) {
+    NightMode.Off -> false
+    NightMode.Sun -> sunPhase(now, sun, hour) == SunPhase.Night
+    NightMode.Late -> hour >= 22 || hour < 7
 }
 
 /** The sections to show, in order. */
@@ -300,34 +355,75 @@ fun LauncherConfig.kidsUsedToday() = if (kidsUsedOn == LocalDate.now().toString(
 /** In kids mode, whether today's app time is used up. */
 fun LauncherConfig.kidsOutOfTime() = kidsMode && kidsDailyMinutes > 0 && kidsUsedToday() >= kidsDailyMinutes
 
+/** Copies of earlier settings kept on the TV. */
+private const val HISTORY_SIZE = 10
+
 private val Context.dataStore by preferencesDataStore("launcher")
 
-/** All launcher settings, stored as one JSON document. */
+/** All launcher settings, stored as one JSON document (see [ConfigCodec] for why it can't be wiped). */
 class ConfigStore(context: Context) {
-    private val store = context.applicationContext.dataStore
+    private val app = context.applicationContext
+    private val store = app.dataStore
     private val key = stringPreferencesKey("config")
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = ConfigCodec.json
 
     val config: Flow<LauncherConfig> = store.data.map { prefs ->
-        prefs[key]?.let { runCatching { json.decodeFromString<LauncherConfig>(it) }.getOrNull() } ?: LauncherConfig()
+        prefs[key]?.let(ConfigCodec::decode) ?: LauncherConfig()
     }
 
-    suspend fun update(change: (LauncherConfig) -> LauncherConfig) {
+    suspend fun update(change: (LauncherConfig) -> LauncherConfig) = write(change)
+
+    /** Applies [change]; settings from other versions in the stored file are kept. */
+    private suspend fun write(change: (LauncherConfig) -> LauncherConfig, carry: JsonObject? = null) {
         store.edit { prefs ->
-            val current = prefs[key]?.let { runCatching { json.decodeFromString<LauncherConfig>(it) }.getOrNull() }
-                ?: LauncherConfig()
-            prefs[key] = json.encodeToString(LauncherConfig.serializer(), change(current))
+            val raw = prefs[key]
+            val previous = raw?.let(ConfigCodec::parse)
+            // Damaged beyond reading: keep a copy before it's written over, it may still be fixed by hand.
+            if (raw != null && previous == null) keep("unreadable ${System.currentTimeMillis()}", raw)
+            val current = previous?.let(ConfigCodec::decode) ?: LauncherConfig()
+            prefs[key] = ConfigCodec.encode(change(current), carry ?: previous)
         }
     }
 
-    /** All settings as JSON, for a backup; without the Jellyfin and Home Assistant tokens, as Downloads is readable by other apps. */
-    suspend fun export(): String = json.encodeToString(LauncherConfig.serializer(), config.first().copy(jellyfin = null, plex = null, homeAssistant = null))
+    /** All settings as JSON, for a backup; without the server tokens and keys, as Downloads is readable by other apps. */
+    suspend fun export(): String = json.encodeToString(LauncherConfig.serializer(), config.first().copy(jellyfin = null, plex = null, homeAssistant = null, immich = null))
 
-    /** Replaces all settings with a backup; false if [text] isn't one. */
+    /** Replaces all settings with a backup (also one from another version); false if [text] isn't one. */
     suspend fun import(text: String): Boolean {
-        val restored = runCatching { json.decodeFromString<LauncherConfig>(text) }.getOrNull() ?: return false
-        update { restored.copy(sleepAt = 0) }
+        val obj = ConfigCodec.parse(text) ?: return false
+        val restored = ConfigCodec.decode(obj)
+        write({ restored.copy(sleepAt = 0) }, carry = obj)
         return true
+    }
+
+    private val history get() = File(app.filesDir, "settings-history")
+
+    /**
+     * Keeps a copy of today's settings, once a day and once per version of
+     * Aerial (an update is when settings are most at risk); the last
+     * [HISTORY_SIZE] are kept. Call off the main thread, at start.
+     */
+    suspend fun snapshot() {
+        val raw = store.data.first()[key] ?: return
+        val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
+        keep("${LocalDate.now()} $version", raw)
+        history.listFiles()?.sortedByDescending { it.lastModified() }?.drop(HISTORY_SIZE)?.forEach { it.delete() }
+    }
+
+    /** Earlier settings, newest first: (date, Aerial version, file). */
+    fun snapshots(): List<Triple<LocalDate, String, File>> =
+        history.listFiles().orEmpty().mapNotNull { f ->
+            val (date, version) = f.nameWithoutExtension.split(' ', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+            runCatching { Triple(LocalDate.parse(date), version, f) }.getOrNull()
+        }.sortedByDescending { it.third.lastModified() }
+
+    suspend fun restore(snapshot: File): Boolean = import(snapshot.readText())
+
+    private fun keep(name: String, text: String) {
+        runCatching {
+            history.mkdirs()
+            File(history, "$name.json").takeIf { !it.exists() }?.writeText(text)
+        }
     }
 
     companion object {

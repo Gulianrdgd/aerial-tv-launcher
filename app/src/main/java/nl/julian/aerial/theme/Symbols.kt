@@ -93,4 +93,7 @@ object Symbols {
     val Disc = R.drawable.ms_album
     val Computer = R.drawable.ms_computer
     val Speaker = R.drawable.ms_speaker
+    val Vpn = R.drawable.ms_vpn_lock
+    val Speed = R.drawable.ms_speed
+    val Photos = R.drawable.ms_photo_library
 }

@@ -18,6 +18,17 @@ import nl.julian.aerial.ui.Text
 import nl.julian.aerial.theme.SectionPanel
 import nl.julian.aerial.ui.menus.DialogButton
 import nl.julian.aerial.ui.widgets.startSafely
+import nl.julian.aerial.ui.menus.qrBitmap
+import nl.julian.aerial.data.Crash
+import nl.julian.aerial.data.CrashLog
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.style.TextOverflow
 
 /** True when the Home button opens Aerial (no other launcher is the default). */
 fun isDefaultHome(context: Context): Boolean {
@@ -31,7 +42,7 @@ fun isDefaultHome(context: Context): Boolean {
  * and reboots often hand it back to the stock launcher.
  */
 @Composable
-fun HomeNotice(onHide: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeNotice(onHide: () -> Unit, onFix: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     SectionPanel(modifier, title = "Aerial isn't your Home app any more") {
@@ -47,7 +58,39 @@ fun HomeNotice(onHide: () -> Unit, modifier: Modifier = Modifier) {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 DialogButton("Open settings", primary = true) { context.startSafely(Intent(Settings.ACTION_HOME_SETTINGS)) }
+                DialogButton("Fix it on this TV", primary = false, onClick = onFix)
                 DialogButton("Don't show again", primary = false, onClick = onHide)
+            }
+        }
+    }
+}
+
+/**
+ * Shown above the dock after Aerial crashed: what the report says, and a
+ * code that opens it as a GitHub issue on a phone. Nothing is sent from the TV.
+ */
+@Composable
+fun CrashNotice(crash: Crash, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val url = remember(crash) { CrashLog.issueUrl(crash) }
+    val qr = remember(url) { qrBitmap(url, 480).asImageBitmap() }
+    SectionPanel(modifier, title = "Aerial stopped unexpectedly last time") {
+        Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Image(
+                qr, contentDescription = "QR code for the report",
+                modifier = Modifier.size(180.dp).background(Color.White, RoundedCornerShape(16.dp)).padding(12.dp),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Scan the code with your phone to report it on GitHub, so it can be fixed. Nothing is sent from the TV. The report says:",
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                )
+                Text(
+                    "Aerial ${crash.version}, Android ${crash.android}, ${crash.device}\n" + CrashLog.summary(crash, 0),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = cs.onSurface,
+                    maxLines = 7, overflow = TextOverflow.Ellipsis,
+                )
+                DialogButton("Done", primary = true, onClick = onDismiss)
             }
         }
     }

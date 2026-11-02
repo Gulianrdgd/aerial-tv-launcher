@@ -14,14 +14,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
 import nl.julian.aerial.data.LauncherConfig
 import nl.julian.aerial.data.isNight
+import nl.julian.aerial.data.SunDay
+import java.time.LocalTime
 import nl.julian.aerial.theme.FluidEasing
 
 /** Night mode: a black layer over the video and the panels, faded in when night begins. */
 @Composable
-fun NightDim(config: LauncherConfig, isDay: Boolean?) {
-    val night by produceState(config.isNight(isDay), config.nightMode, isDay) {
+fun NightDim(config: LauncherConfig, sun: List<SunDay>) {
+    fun now() = config.isNight(System.currentTimeMillis(), sun, LocalTime.now().hour)
+    val night by produceState(now(), config.nightMode, sun) {
         while (true) {
-            value = config.isNight(isDay)
+            value = now()
             delay(60_000)
         }
     }

@@ -13,8 +13,9 @@ android {
         applicationId = "nl.julian.aerial"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.6.5"
+        versionCode = 13
+        versionName = "0.7.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // CI releases (see .github/workflows/build.yml): the keystore comes from a secret.
@@ -80,13 +81,20 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.database)
+    implementation(libs.media3.effect)
     implementation(libs.okhttp)
     implementation(libs.material.color.utilities)
     implementation(libs.datastore.preferences)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.zxing.core)
+    // Setup without a computer, over the TV's network debugging. Wireless debugging's pairing
+    // (SPAKE2, its native code) isn't used, so it stays out of the app.
+    implementation(libs.libadb) { exclude(group = "com.github.MuntashirAkon.spake2-java") }
 
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.uiautomator)
     baselineProfile(project(":baselineprofile"))
 }

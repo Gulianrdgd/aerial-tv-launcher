@@ -1,6 +1,14 @@
 package nl.julian.aerial.ui
 
 import nl.julian.aerial.ui.menus.SetupWizard
+import nl.julian.aerial.ui.menus.SelfAdbPanel
+import nl.julian.aerial.data.ShelfRepository
+import nl.julian.aerial.data.WatchNextRepository
+import nl.julian.aerial.ui.menus.SearchPanel
+import nl.julian.aerial.ui.menus.ArtworkPanel
+import nl.julian.aerial.data.Artwork
+import nl.julian.aerial.data.Crash
+import nl.julian.aerial.data.CrashLog
 import nl.julian.aerial.data.kidsUsedToday
 import nl.julian.aerial.data.kidsOutOfTime
 import java.time.LocalDate
@@ -125,7 +133,6 @@ import nl.julian.aerial.ui.menus.NotificationsPanel
 import nl.julian.aerial.ui.menus.SettingsPanel
 import nl.julian.aerial.ui.widgets.RailFocus
 import nl.julian.aerial.ui.widgets.StatusIcons
-import nl.julian.aerial.ui.widgets.startSearch
 import nl.julian.aerial.ui.widgets.WidgetBand
 import nl.julian.aerial.ui.widgets.startSafely
 import nl.julian.aerial.wallpaper.Aerial
@@ -189,7 +196,7 @@ fun HomeScreen(
         config?.let { cfg ->
         AerialBackground(
             config = cfg,
-            isDay = weather?.isDay,
+            sun = weather?.sun.orEmpty(),
             onSeed = { seed = it },
             onClip = { clip = it },
             onFrame = { frostScope.launch { frost.show(it) } },
@@ -219,7 +226,7 @@ fun HomeScreen(
                 face = config?.ambientClockFace ?: ClockFace.Standard,
             )
         }
-        config?.let { NightDim(it, weather?.isDay) }
+        config?.let { NightDim(it, weather?.sun.orEmpty()) }
         config?.homeAssistant?.let { DoorbellWatcher(it) }
         if (pictureOff) Box(Modifier.fillMaxSize().background(Color.Black))
     }
@@ -259,6 +266,19 @@ private fun HomeContent(
     var notificationsOpen by remember { mutableStateOf(false) }
     var clipOpen by remember { mutableStateOf(false) }
     var weatherOpen by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var selfAdbOpen by remember { mutableStateOf(false) }
+    /** The dock app the Top Shelf shows: the one focused last in the dock. */
+    var shelfPkg by remember { mutableStateOf<String?>(null) }
+    // Re-checked each time the home screen comes back: access is often granted in a dialog over it.
+    var listingsAccess by remember { mutableStateOf(WatchNextRepository.hasAccess(context)) }
+    LifecycleResumeEffect(Unit) {
+        listingsAccess = WatchNextRepository.hasAccess(context)
+        onPauseOrDispose { }
+    }
+    val shelf by remember(config.topShelf, listingsAccess) {
+        if (config.topShelf && listingsAccess) ShelfRepository.programs(context.applicationContext) else emptyFlow()
+    }.collectAsStateWithLifecycle(emptyMap())
     LaunchedEffect(clipMenuTick) { if (clipMenuTick > 0 && clip != null) clipOpen = true }
     val railFocus = remember { RailFocus() }
     /** Where focus goes back to when the open panel closes. */
@@ -284,20 +304,28 @@ private fun HomeContent(
     val packIcons by produceState(emptyMap<String, ImageBitmap>(), config.iconPack) {
         value = config.iconPack?.let { pack -> IconPacks.load(context, pack).mapValues { it.value.asImageBitmap() } }.orEmpty()
     }
-    val named = remember(apps, config.names, config.iconOnly, packIcons) {
+    // Your own artwork wins over the app's banner, and over "icon and name".
+    val custom by produceState(emptyMap<String, ImageBitmap>(), config.artwork) {
+        value = withContext(Dispatchers.IO) { Artwork.load(context, config.artwork) }
+    }
+    val named = remember(apps, config.names, config.iconOnly, packIcons, custom) {
         apps.map { a ->
-            if (a.pkg !in config.names && a.pkg !in config.iconOnly && a.pkg !in packIcons) a
+            if (a.pkg !in config.names && a.pkg !in config.iconOnly && a.pkg !in packIcons && a.pkg !in custom) a
             else a.copy(
                 label = config.names[a.pkg] ?: a.label,
-                banner = if (a.pkg in config.iconOnly) null else a.banner,
+                banner = custom[a.pkg] ?: if (a.pkg in config.iconOnly) null else a.banner,
                 icon = packIcons[a.pkg] ?: a.icon,
             )
         }
     }
+    var artworkFor by remember { mutableStateOf<AppEntry?>(null) }
     var renaming by remember { mutableStateOf<AppEntry?>(null) }
     // Checked each time the home screen comes back, e.g. after a system update.
     var isHome by remember { mutableStateOf(true) }
     var awaySince by remember { mutableStateOf(0L) }
+    // A crash last time: offer to report it (not in kids mode, it's for whoever looks after the TV).
+    var crash by remember { mutableStateOf<Crash?>(null) }
+    LaunchedEffect(Unit) { crash = withContext(Dispatchers.IO) { CrashLog.pending(app) } }
     LifecycleResumeEffect(Unit) {
         // A package-manager call, on every return to the home screen: off the main thread.
         scope.launch { isHome = withContext(Dispatchers.IO) { isDefaultHome(context) } }
@@ -319,6 +347,16 @@ private fun HomeContent(
         }
     }
     var openFolder by remember { mutableStateOf<String?>(null) }
+    // A closed folder hands focus back to its tile, not to wherever the panel leaves it.
+    var lastFolder by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(openFolder) {
+        val closed = lastFolder
+        lastFolder = openFolder
+        if (openFolder == null && closed != null) {
+            withFrameNanos { }
+            runCatching { requester(FOLDER_PREFIX + closed).requestFocus() }
+        }
+    }
     var folderFor by remember { mutableStateOf<AppEntry?>(null) }
     /** Naming a folder: an existing one (rename), or a new one holding [Pair.second]. */
     var namingFolder by remember { mutableStateOf<Pair<Folder?, String?>?>(null) }
@@ -389,6 +427,7 @@ private fun HomeContent(
             }
             AppAction.Rename -> folderOf(pkg)?.let { namingFolder = it to null } ?: run { renaming = app }
             AppAction.AddToFolder -> folderFor = app
+            AppAction.Artwork -> artworkFor = app
             AppAction.Colour -> update { cfg ->
                 cfg.copy(folders = cfg.folders.map { f ->
                     if (FOLDER_PREFIX + f.id != pkg) f
@@ -424,6 +463,17 @@ private fun HomeContent(
         inputModes.requestInputMode(InputMode.Keyboard)
         runCatching { dockFocus.requestFocus() }
     }
+    // When the setup wizard closes, focus goes to the dock as on Home, not to
+    // whatever the overlay leaves it on (the weather tile, for one).
+    var wizardShown by remember { mutableStateOf(false) }
+    LaunchedEffect(config.setupDone) {
+        if (!config.setupDone) wizardShown = true
+        else if (wizardShown) {
+            wizardShown = false
+            withFrameNanos { }
+            runCatching { dockFocus.requestFocus() }
+        }
+    }
     // A moved tile may land in another row (a new composable): keep focus on it.
     LaunchedEffect(home) {
         if (refocusDock) {
@@ -450,6 +500,7 @@ private fun HomeContent(
             focusColor = config.focusColor,
             modifier = modifier
                 .onGloballyPositioned { tileBounds[app.pkg] = it.boundsInRoot() }
+                .then(if (inDock) Modifier.onFocusChanged { if (it.isFocused) shelfPkg = app.pkg } else Modifier)
                 .focusRequester(requester(app.pkg))
                 .then(if (isMoving) Modifier.moveKeys(inDock, perRow, onMove = { move(app.pkg, it) }, onDone = { moving = null }) else Modifier),
         )
@@ -495,9 +546,9 @@ private fun HomeContent(
                 onOpenNotifications = guarded { returnFocus = railFocus.notifications; notificationsOpen = true },
                 onOpenSettings = guarded { returnFocus = railFocus.settings; settingsOpen = true },
                 modifier = Modifier.reveal(0, revealTick).then(scrollTopOnFocus),
-                onSearch = if (config.barShowsSearch) { { context.startSearch() } } else null,
+                onSearch = if (config.barShowsSearch) guarded { searchOpen = true } else null,
                 order = (config.topBarOrder + TopTile.entries).distinct(),
-                status = StatusIcons(config.statusNetwork, config.statusBluetooth, config.statusStorage),
+                status = StatusIcons(config.statusNetwork, config.statusBluetooth, config.statusStorage, config.statusVpn, config.statusSpeed),
                 onWeather = if (config.weatherDetails != WeatherDetails.Off) { { weatherOpen = true } } else null,
                 railFocus = railFocus,
                 style = config.topBarStyle,
@@ -505,12 +556,22 @@ private fun HomeContent(
         }
         // Every section sits on the same translucent panel as the top bar.
         // Open space above the dock keeps the aerial the main thing on screen.
+        crash?.takeIf { !config.kidsMode }?.let { c ->
+            key("crash") {
+                CrashNotice(c, onDismiss = { crash = null; scope.launch(Dispatchers.IO) { CrashLog.clear(app) } }, modifier = Modifier.padding(top = DOCK_GAP))
+            }
+        }
         if (config.homeWarning && !isHome) key("not-home") {
-            HomeNotice(onHide = { update { it.copy(homeWarning = false) } }, modifier = Modifier.padding(top = DOCK_GAP))
+            HomeNotice(onHide = { update { it.copy(homeWarning = false) } }, onFix = guarded { selfAdbOpen = true }, modifier = Modifier.padding(top = DOCK_GAP))
         }
         val shown = if (config.kidsMode) listOf(HomeSection.Dock, HomeSection.Apps) else config.sectionsAt(hour)
         shown.forEachIndexed { index, section -> when (section) {
         HomeSection.Dock -> key("dock") {
+            val shelfApp = home.dock.firstOrNull { it.pkg == shelfPkg } ?: home.dock.firstOrNull()
+            if (config.topShelf && !config.kidsMode && shelfApp != null) TopShelf(
+                shelfApp.label, shelf[shelfApp.pkg].orEmpty(), SECTION_TILE_RADIUS,
+                Modifier.then(scrollTopOnFocus).padding(top = if (index == 0) DOCK_GAP else 0.dp).reveal(index + 1, revealTick),
+            )
             SectionPanel(Modifier.then(scrollTopOnFocus).padding(top = if (index == 0) DOCK_GAP else 0.dp).reveal(index + 1, revealTick)) {
                 TileRow(home.dock, perRow, firstFocus = dockFocus, wrap = moving == null) { app, m -> tile(app, m, true) }
             }
@@ -529,6 +590,9 @@ private fun HomeContent(
         }
         HomeSection.Plex -> config.plex?.let { login ->
             key("plex") { PlexRow(login, SECTION_TILE_RADIUS, Modifier.reveal(index + 1, revealTick)) }
+        }
+        HomeSection.LiveTv -> if (config.liveTv) key("live-tv") {
+            LiveTvRow(SECTION_TILE_RADIUS, Modifier.reveal(index + 1, revealTick))
         }
         HomeSection.Home -> config.homeAssistant?.let { ha ->
             key("home-assistant") { HomeAssistantRow(ha, Modifier.reveal(index + 1, revealTick)) }
@@ -661,6 +725,7 @@ private fun HomeContent(
         else "Apps can be opened again from %02d:00.".format(config.kidsHours.from),
         onDismiss = { timesUp = false },
     )
+    artworkFor?.let { a -> ArtworkPanel(a, config, { change -> update(change) }, onDismiss = { artworkFor = null }) }
     renaming?.let { app ->
         val original = apps.firstOrNull { it.pkg == app.pkg }?.label ?: app.label
         RenameDialog(
@@ -675,6 +740,16 @@ private fun HomeContent(
     if (settingsOpen) SettingsPanel(config, onDismiss = { settingsOpen = false })
     // Kids mode keeps the setup out of reach; it's for whoever set the TV up.
     if (!config.setupDone && !config.kidsMode) SetupWizard(config, { change -> update(change) }, onDone = { update { it.copy(setupDone = true) } })
+    // From the "not your Home app" notice: switching off the stock home screen is what fixes that.
+    if (selfAdbOpen) SelfAdbPanel(onDismiss = { selfAdbOpen = false }, switchOffStock = true)
+    if (searchOpen) SearchPanel(
+        // In kids mode, only what the home screen shows them.
+        apps = if (config.kidsMode) home.dock + home.grid else named.filter { a -> config.folders.none { a.pkg in it.apps } } + config.folders.map { it.entry(app) },
+        inputs = if (config.kidsMode) emptyList() else inputs,
+        liveTv = config.liveTv && !config.kidsMode,
+        onApp = { launch(it) },
+        onDismiss = { searchOpen = false },
+    )
     if (weatherOpen) weather?.let { WeatherPanel(it, config.weatherDetails, onDismiss = { weatherOpen = false }) }
     if (clipOpen && clip != null) ClipPanel(
         clip,
@@ -722,7 +797,7 @@ private fun HomeContent(
 /** Scrolls only as far as needed to show the focused item with [margin] around it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun rememberMinimalScroll(margin: Dp): BringIntoViewSpec {
+internal fun rememberMinimalScroll(margin: Dp): BringIntoViewSpec {
     val px = with(LocalDensity.current) { margin.toPx() }
     return remember(px) {
         object : BringIntoViewSpec {

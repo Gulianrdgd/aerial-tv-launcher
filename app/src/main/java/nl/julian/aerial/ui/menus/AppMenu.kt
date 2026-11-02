@@ -20,7 +20,7 @@ import nl.julian.aerial.data.AppEntry
 import nl.julian.aerial.theme.LocalSurfaces
 import nl.julian.aerial.theme.Symbols
 
-enum class AppAction { Open, Move, Pin, Unpin, Rename, Look, AddToFolder, Colour, DeleteFolder, Hide, Info, Uninstall }
+enum class AppAction { Open, Move, Pin, Unpin, Rename, Artwork, Look, AddToFolder, Colour, DeleteFolder, Hide, Info, Uninstall }
 
 /** Long-press menu for one app: a Material dialog centred over the dimmed home screen. */
 @Composable
@@ -59,6 +59,7 @@ fun AppMenu(
                     MenuRow(Symbols.Palette, "Change colour", act(AppAction.Colour))
                     MenuRow(Symbols.Delete, "Delete folder", act(AppAction.DeleteFolder))
                 } else {
+                    MenuRow(Symbols.Photos, "Artwork", act(AppAction.Artwork))
                     iconOnly?.let { MenuRow(Symbols.Show, if (it) "Show its banner" else "Show icon and name", act(AppAction.Look)) }
                     MenuRow(Symbols.Folder, "Add to folder", act(AppAction.AddToFolder))
                     MenuRow(Symbols.Hide, "Hide", act(AppAction.Hide))

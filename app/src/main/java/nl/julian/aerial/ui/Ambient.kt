@@ -105,13 +105,12 @@ fun Ambient(
     }
     val dx by animateFloatAsState(shift.x, tween(4_000, easing = FluidEasing), label = "dx")
     val dy by animateFloatAsState(shift.y, tween(4_000, easing = FluidEasing), label = "dy")
-    Box(
-        Modifier.fillMaxSize().graphicsLayer {
-            this.alpha = alpha
-            translationX = dx.dp.toPx()
-            translationY = dy.dp.toPx()
-        }
-    ) {
+    // Only the text moves: the shades stay put, or a moved shade would leave a hard edge along the screen's side.
+    val drift = Modifier.graphicsLayer {
+        translationX = dx.dp.toPx()
+        translationY = dy.dp.toPx()
+    }
+    Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
@@ -123,9 +122,9 @@ fun Ambient(
             )
         )
         media?.takeIf { all }?.let {
-            Box(Modifier.align(Alignment.TopEnd).padding(horizontal = 48.dp, vertical = 28.dp)) { AmbientMedia(it) }
+            Box(Modifier.align(Alignment.TopEnd).then(drift).padding(horizontal = 48.dp, vertical = 28.dp)) { AmbientMedia(it) }
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 56.dp, vertical = 28.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).then(drift).padding(horizontal = 56.dp, vertical = 28.dp)) {
                 clip?.takeIf { all }?.let {
                     Text(it.title, style = style(22, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(

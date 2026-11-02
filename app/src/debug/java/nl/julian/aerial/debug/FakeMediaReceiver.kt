@@ -10,6 +10,9 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ContentUris
+import android.content.ContentValues
+import android.media.tv.TvContract
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -39,6 +42,24 @@ class FakeMediaReceiver : BroadcastReceiver() {
                 else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 PackageManager.DONT_KILL_APP,
             )
+            // Fake live channels with what's on now, for the Live TV row (needs input-on first).
+            "channels-on" -> addChannels(context)
+            // Your own artwork from a link, as the Artwork panel does: -a artwork --es pkg <package> --es url <link>
+            "artwork" -> runBlocking {
+                val pkg = intent.getStringExtra("pkg") ?: return@runBlocking
+                nl.julian.aerial.data.Artwork.save(context, pkg, intent.getStringExtra("url").orEmpty())
+                    .onSuccess { ConfigStore.get(context).update { it.copy(artwork = it.artwork + pkg) } }
+                    .onFailure { android.util.Log.w("Aerial", "artwork: ${it.message}") }
+            }
+            // Setup without a computer, as the Settings page runs it: -a adb-setup [--ez stock true] switches off the stock home screen too.
+            "adb-setup" -> Thread {
+                runBlocking { nl.julian.aerial.data.SelfAdb.setUp(context, switchOffStock = intent.getBooleanExtra("stock", false)) }
+                    .onSuccess { steps -> steps.forEach { android.util.Log.i("AerialAdb", "${if (it.ok) "OK" else "FAILED"} ${it.name} ${it.note.orEmpty()}") } }
+                    .onFailure { android.util.Log.w("AerialAdb", "setup failed: ${it.message}") }
+            }.start()
+            // A crash on purpose, to try the crash report on the next start.
+            "crash" -> throw IllegalStateException("Test crash talking to http://192.168.1.5:8096/Users/abc")
+            "channels-off" -> context.contentResolver.delete(TvContract.Channels.CONTENT_URI, null, null)
             // am broadcast ... -a set-config --es key glass --es value Frosted
             "set-config" -> runBlocking {
                 val store = ConfigStore.get(context)
@@ -49,6 +70,33 @@ class FakeMediaReceiver : BroadcastReceiver() {
                 val cfg = Json.parseToJsonElement(store.export()).jsonObject
                 store.import(JsonObject(cfg + (intent.getStringExtra("key")!! to value)).toString())
             }
+        }
+    }
+
+    private fun addChannels(context: Context) {
+        val resolver = context.contentResolver
+        resolver.delete(TvContract.Channels.CONTENT_URI, null, null)
+        val input = TvContract.buildInputId(ComponentName(context, FakeTvInputService::class.java))
+        val now = System.currentTimeMillis()
+        listOf("1" to "NPO 1", "2" to "NPO 2", "10" to "Test Channel", "5-1" to "Sub channel").forEachIndexed { i, (number, name) ->
+            val channel = resolver.insert(TvContract.Channels.CONTENT_URI, ContentValues().apply {
+                put(TvContract.Channels.COLUMN_INPUT_ID, input)
+                put(TvContract.Channels.COLUMN_TYPE, TvContract.Channels.TYPE_DVB_T2)
+                put(TvContract.Channels.COLUMN_DISPLAY_NUMBER, number)
+                put(TvContract.Channels.COLUMN_DISPLAY_NAME, name)
+                put(TvContract.Channels.COLUMN_SEARCHABLE, 1)
+            }) ?: return
+            val id = ContentUris.parseId(channel)
+            runCatching {
+                resolver.openOutputStream(TvContract.buildChannelLogoUri(id))?.use { art(i).compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            // The last channel has nothing on, to show the plain channel card.
+            if (i < 3) resolver.insert(TvContract.Programs.CONTENT_URI, ContentValues().apply {
+                put(TvContract.Programs.COLUMN_CHANNEL_ID, id)
+                put(TvContract.Programs.COLUMN_TITLE, listOf("Journaal", "Het Klokhuis", "Nature Now")[i])
+                put(TvContract.Programs.COLUMN_START_TIME_UTC_MILLIS, now - (i + 1) * 10 * 60_000L)
+                put(TvContract.Programs.COLUMN_END_TIME_UTC_MILLIS, now + 30 * 60_000L)
+            })
         }
     }
 

@@ -23,6 +23,9 @@ enum class Sky { Clear, PartlyCloudy, Cloudy, Fog, Rain, Snow, Storm }
 /** [time] is local, "2026-10-29T14:00". */
 data class HourForecast(val time: String, val temperature: Int, val sky: Sky, val isDay: Boolean)
 
+/** Sunrise and sunset of one day, in epoch millis. */
+data class SunDay(val rise: Long, val set: Long)
+
 /** [date] is local, "2026-10-29". */
 data class DayForecast(val date: String, val sky: Sky, val high: Int, val low: Int)
 
@@ -37,6 +40,8 @@ data class Weather(
     val hours: List<HourForecast> = emptyList(),
     /** Today and the next 6 days. */
     val days: List<DayForecast> = emptyList(),
+    /** Sunrise and sunset for the same days: a forecast a few days old still knows them. */
+    val sun: List<SunDay> = emptyList(),
 ) {
     /** True when any meaningful rain (≥ 0.1 mm per quarter) is expected in the next 2 hours. */
     val rainExpected: Boolean get() = rain.any { it >= RAIN_MM }
@@ -89,12 +94,15 @@ object WeatherRepository {
         val weather_code: List<Int?> = emptyList(),
         val temperature_2m_max: List<Double?> = emptyList(),
         val temperature_2m_min: List<Double?> = emptyList(),
+        val sunrise: List<String?> = emptyList(),
+        val sunset: List<String?> = emptyList(),
     )
     @Serializable private data class ForecastResponse(
         val current: Current,
         val minutely_15: Minutely? = null,
         val hourly: Hourly? = null,
         val daily: Daily? = null,
+        val utc_offset_seconds: Int = 0,
     )
 
     /** Geocoded places by the name that was looked up. */
@@ -152,7 +160,7 @@ object WeatherRepository {
             .addQueryParameter("forecast_minutely_15", "8")
             .addQueryParameter("hourly", "temperature_2m,weather_code,is_day")
             .addQueryParameter("forecast_hours", "12")
-            .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min")
+            .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset")
             .addQueryParameter("forecast_days", "7")
             .addQueryParameter("timezone", "auto")
             .apply { if (fahrenheit) addQueryParameter("temperature_unit", "fahrenheit") }
@@ -176,6 +184,16 @@ object WeatherRepository {
                     val hi = d.temperature_2m_max.getOrNull(i) ?: return@mapNotNull null
                     val lo = d.temperature_2m_min.getOrNull(i) ?: return@mapNotNull null
                     DayForecast(d.time[i], skyFor(d.weather_code.getOrNull(i) ?: 0), Math.round(hi).toInt(), Math.round(lo).toInt())
+                }
+            }.orEmpty(),
+            sun = forecast.daily?.let { d ->
+                // Local times at the place ("2026-11-02T07:41"); its offset makes them absolute.
+                val offset = java.time.ZoneOffset.ofTotalSeconds(forecast.utc_offset_seconds)
+                fun millis(t: String?) = t?.let { runCatching { java.time.LocalDateTime.parse(it).toInstant(offset).toEpochMilli() }.getOrNull() }
+                d.time.indices.mapNotNull { i ->
+                    val rise = millis(d.sunrise.getOrNull(i)) ?: return@mapNotNull null
+                    val set = millis(d.sunset.getOrNull(i)) ?: return@mapNotNull null
+                    SunDay(rise, set).takeIf { set > rise }
                 }
             }.orEmpty(),
         )

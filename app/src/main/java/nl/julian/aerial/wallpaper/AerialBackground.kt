@@ -29,6 +29,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -46,13 +50,20 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import coil3.compose.AsyncImage
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
+import coil3.request.ImageRequest
+import nl.julian.aerial.data.Immich
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import nl.julian.aerial.data.FavouriteMode
 import nl.julian.aerial.data.LauncherConfig
 import nl.julian.aerial.data.OwnMedia
-import nl.julian.aerial.data.aerialTimeTag
+import nl.julian.aerial.data.SunDay
+import nl.julian.aerial.data.aerialTimes
+import nl.julian.aerial.data.sunPhase
+import java.time.LocalTime
 import nl.julian.aerial.theme.FluidEasing
 import nl.julian.aerial.theme.seedsSimilar
 import nl.julian.aerial.ui.AmbientBackdrop
@@ -61,6 +72,8 @@ import nl.julian.aerial.ui.AmbientBackdrop
 private const val STALL_MS = 8_000L
 /** When, after a clip's first frame, the picture is sampled for the UI colours. */
 private const val SAMPLE_DELAY_MS = 1_500L
+/** How often a new random batch of Immich photos is fetched. */
+private const val IMMICH_REFRESH_MS = 3_600_000L
 /** How often frosted glass takes a new frame of the picture. */
 private const val FROST_EVERY_MS = 8_000L
 
@@ -78,8 +91,8 @@ fun AerialBackground(
     modifier: Modifier = Modifier,
     /** Scenery, day and night, favourites, skips, quality and your own media come from here. */
     config: LauncherConfig,
-    /** From the weather, for "follow the sun"; null until it loads. */
-    isDay: Boolean? = null,
+    /** Sunrise and sunset from the weather, for "follow the sun"; empty until it loads (the clock guesses). */
+    sun: List<SunDay> = emptyList(),
     /** Called with a new theme seed colour whenever the picture's palette shifts. */
     onSeed: (Int) -> Unit = {},
     /** Called when a clip starts, e.g. to caption it. */
@@ -89,24 +102,50 @@ fun AerialBackground(
 ) {
     val context = LocalContext.current.applicationContext
     val lifecycleOwner = LocalLifecycleOwner.current
-    val stream = remember(config.videoQuality) { AerialMedia.resolve(context, config.videoQuality) }
+    val best = remember(config.videoQuality) { AerialMedia.resolve(context, config.videoQuality) }
+    // Colour and blur for the video; turned off for good if this TV's GPU can't run them.
+    var effectsFailed by remember { mutableStateOf(false) }
+    val effects = remember(config.pictureColour, config.pictureBlur, effectsFailed) {
+        if (effectsFailed) emptyList() else videoEffects(config.pictureColour, config.pictureBlur)
+    }
+    val stream = if (effects.isEmpty()) best else streamWithEffects(best, config.pictureBlur)
     val own = config.ownMedia
-    val local by produceState(emptyList<Aerial>(), own, config.links) {
-        value = if (own == OwnMedia.Off) emptyList() else withContext(Dispatchers.IO) {
-            // Links ending in "/" are web folders: their files join your own media.
-            LocalMedia.load(context) + config.links.filter { it.endsWith("/") }.flatMap(LocalMedia::folder)
+    val immich = config.immich
+    val local by produceState(emptyList<Aerial>(), own, config.links, immich) {
+        if (own == OwnMedia.Off) {
+            value = emptyList()
+            return@produceState
+        }
+        while (true) {
+            value = withContext(Dispatchers.IO) {
+                // Links ending in "/" are web folders: their files join your own media.
+                LocalMedia.load(context) + config.links.filter { it.endsWith("/") }.flatMap(LocalMedia::folder) +
+                    immich?.let(Immich::photos).orEmpty()
+            }
+            // Immich hands out a random batch: a new one every hour, so the photos don't repeat all day.
+            if (immich == null) break
+            delay(IMMICH_REFRESH_MS)
         }
     }
 
     val kind = config.scenery.kind
-    val time = config.aerialTimeTag(isDay)
+    // Checked every minute, so the clips change with the light, not only when the weather refreshes.
+    val phase by produceState(sunPhase(System.currentTimeMillis(), sun, LocalTime.now().hour), sun) {
+        while (true) {
+            value = sunPhase(System.currentTimeMillis(), sun, LocalTime.now().hour)
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
+        }
+    }
+    val times = config.aerialTimes(phase)
     val skipped = config.skipped
     val favourites = if (config.favouriteMode == FavouriteMode.Normal) emptySet() else config.favourites
     val onlyFavourites = config.favouriteMode == FavouriteMode.Only
-    val queue = remember(kind, time, skipped, favourites, onlyFavourites, local, config.links) {
+    val queue = remember(kind, times, skipped, favourites, onlyFavourites, local, config.links) {
         val all = Aerials.load(context).filter { it.uri !in skipped }
         val picked = all.filter { kind == null || it.kind == kind }
-        val timed = picked.filter { time == null || it.time.isEmpty() || it.time == time }
+        // The first set of tags this scenery has clips for (untagged clips, underwater ones, fit any time).
+        val tags = times?.firstOrNull { set -> picked.any { it.time in set } }
+        val timed = picked.filter { times == null || it.time.isEmpty() || tags != null && it.time in tags }
         // A scenery with no clips falls back to everything.
         val aerials = timed.ifEmpty { picked }.ifEmpty { all }
         // Links (videos, streams, photos on the web) count as your own media too.
@@ -141,7 +180,8 @@ fun AerialBackground(
 
     // The hardware decoder is held only while the launcher is visible.
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
-    DisposableEffect(lifecycleOwner) {
+    // A new player when the effects change: Media3 sets them up once, before the first clip.
+    DisposableEffect(lifecycleOwner, effects) {
         fun build(): ExoPlayer = ExoPlayer.Builder(context)
             .setRenderersFactory(DefaultRenderersFactory(context).setEnableDecoderFallback(true))
             .setMediaSourceFactory(DefaultMediaSourceFactory(AerialMedia.dataSourceFactory(context)))
@@ -164,6 +204,7 @@ fun AerialBackground(
                     .build()
                 repeatMode = Player.REPEAT_MODE_OFF
                 videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+                if (effects.isNotEmpty()) setVideoEffects(effects)
                 playWhenReady = true
             }
 
@@ -218,6 +259,9 @@ fun AerialBackground(
             }
             override fun onPlayerError(error: PlaybackException) {
                 Log.w("Aerial", "play error ${error.errorCodeName}: ${current?.uri}")
+                if (error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED
+                ) effectsFailed = true
                 current = liveQueue.next()
             }
         }
@@ -311,16 +355,28 @@ fun AerialBackground(
             // A slow push-in, so a still doesn't look frozen.
             val zoom = remember(shown) { Animatable(1f) }
             LaunchedEffect(shown) { zoom.animateTo(1.08f, tween(photoMs.toInt() + 1_000, easing = LinearEasing)) }
+            // Immich photos need the API key, sent as a header so it stays out of the URI (and out of backups).
+            val model = if (immich != null && Immich.owns(immich, shown.uri)) {
+                ImageRequest.Builder(context).data(shown.uri)
+                    .httpHeaders(NetworkHeaders.Builder().set(Immich.KEY_HEADER, immich.apiKey).build())
+                    .build()
+            } else shown.uri
             AsyncImage(
-                shown.uri, contentDescription = null, contentScale = ContentScale.Crop,
+                model, contentDescription = null, contentScale = ContentScale.Crop,
                 onSuccess = { firstFrameGen++ },
                 onError = { current = liveQueue.next() },
-                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
+                colorFilter = photoColourFilter(config.pictureColour),
+                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }
+                    .blur(photoBlurDp(config.pictureBlur).dp),
             )
         }
         // Gone entirely once the clip is fully up, not just transparent: a
         // full-screen layer costs fill rate on every frame, seen or not.
         val covered by remember { derivedStateOf { reveal.value >= 1f } }
         if (!covered) AmbientBackdrop(Modifier.graphicsLayer { alpha = 1f - reveal.value })
+        // Brightness: a black layer, which works on any TV and on HDR.
+        if (config.pictureBrightness < 100) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 1f - config.pictureBrightness / 100f)))
+        }
     }
 }

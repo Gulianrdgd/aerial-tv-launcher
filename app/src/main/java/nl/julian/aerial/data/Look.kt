@@ -47,3 +47,28 @@ private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 fun Look.encode(): String = json.encodeToString(Look.serializer(), this)
 
 fun decodeLook(text: String): Look? = runCatching { json.decodeFromString(Look.serializer(), text) }.getOrNull()
+
+/** The same look, leaving out what a ready-made look doesn't set: text size and contrast are for reading. */
+fun Look.sameAs(ready: Look) = copy(textSize = ready.textSize, highContrast = ready.highContrast) == ready
+
+/** [ready] applied, keeping the text size and contrast someone chose. */
+fun LauncherConfig.withReadyLook(ready: Look) = withLook(ready.copy(textSize = textSize, highContrast = highContrast))
+
+/** A look to start from, offered in the setup wizard and in Settings > Looks. */
+data class ReadyLook(val name: String, val description: String, val look: Look)
+
+val READY_LOOKS = listOf(
+    ReadyLook("Aerial", "Panels tinted by the aerial", Look()),
+    ReadyLook(
+        "Frosted glass", "See-through panels, tilting tiles",
+        Look(glass = Glass.Frosted, panelOpacity = 45, roundness = 140, tileDepth = TileDepth.Subtle, focusColor = FocusColor.App, launchAnimation = LaunchAnimation.Fast),
+    ),
+    ReadyLook(
+        "Cinema", "Dark and square, a thin clock",
+        Look(panelOpacity = 80, roundness = 40, fontWeight = -100, clockFace = ClockFace.Thin, ambientClockFace = ClockFace.Thin),
+    ),
+    ReadyLook(
+        "Playful", "Bold tinted tiles, with sound",
+        Look(tintedTiles = true, roundness = 140, fontWeight = 100, tileDepth = TileDepth.Strong, focusColor = FocusColor.App, launchAnimation = LaunchAnimation.Slow, focusSounds = FocusSounds.Soft),
+    ),
+)

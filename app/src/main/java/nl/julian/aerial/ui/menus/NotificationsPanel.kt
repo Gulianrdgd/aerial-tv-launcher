@@ -1,5 +1,6 @@
 package nl.julian.aerial.ui.menus
 
+import androidx.compose.ui.platform.LocalContext
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,7 @@ import nl.julian.aerial.theme.Symbols
  */
 @Composable
 fun NotificationsPanel(items: List<TvNotification>, hasAccess: Boolean, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     val first = remember { FocusRequester() }
     val cs = MaterialTheme.colorScheme
     // Holding OK keeps sending key repeats. After a hold dismisses one
@@ -79,7 +81,7 @@ fun NotificationsPanel(items: List<TvNotification>, hasAccess: Boolean, onDismis
                 selected = false,
                 onClick = {
                     onDismiss()
-                    NotificationsRepository.open(n)
+                    NotificationsRepository.open(context, n)
                 },
                 onLongClick = {
                     if (!holdLock) {
