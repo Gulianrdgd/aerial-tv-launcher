@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "nl.julian.aerial"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "nl.julian.aerial"

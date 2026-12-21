@@ -7,7 +7,7 @@ plugins {
 // ./gradlew :app:generateReleaseBaselineProfile with an emulator or TV connected.
 android {
     namespace = "nl.julian.aerial.baselineprofile"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         minSdk = 28
