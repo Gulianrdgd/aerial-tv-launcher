@@ -1,0 +1,1 @@
+Updated the libraries Aerial is built on, including video playback, images and the interface. Nothing else changes, though a colour picked from an aerial can look slightly different.
