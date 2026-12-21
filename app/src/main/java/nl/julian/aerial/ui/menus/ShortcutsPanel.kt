@@ -38,7 +38,7 @@ fun ShortcutsPanel(
         SettingsPage("Remote shortcuts", onDismiss, initialFocus = first) {
             if (!serviceOn) {
                 Text(
-                    "Turn on Remote buttons first (More options > System), so Aerial can see these keys.",
+                    "Turn on Remote buttons first (Settings > Remote), so Aerial can see these keys.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(16.dp),
                 )

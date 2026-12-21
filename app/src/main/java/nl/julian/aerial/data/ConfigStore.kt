@@ -79,7 +79,7 @@ enum class HomeSection(val label: String) {
 /** The quick settings tiles. */
 enum class QuickTileKind(val label: String) {
     Network("Network"), Bluetooth("Bluetooth"), Display("Display"), Scenery("Scenery"),
-    Screensaver("Screensaver"), Sleep("Sleep timer"), PictureOff("Picture off"),
+    Screensaver("Screensaver"), Sleep("Sleep timer"), PictureOff("Picture off"), Guest("Guest mode"),
 }
 
 /** Remote buttons a shortcut can be put on (through the Remote buttons accessibility service). */
@@ -206,6 +206,16 @@ data class LauncherConfig(
     val remoteButtons: RemoteButtons = RemoteButtons.Off,
     /** What each remote key does: "inputs", "screensaver" or "app:<package>". */
     val shortcuts: Map<RemoteKey, String> = emptyMap(),
+    /** Notifications not to show: [TvNotification.muteKey] and what it's called in the list of muted ones. */
+    val mutedNotifications: Map<String, String> = emptyMap(),
+    /** Fetch the weather from Open-Meteo at all; off, night mode and the aerials go by the clock. */
+    val weather: Boolean = true,
+    /** Guest mode: your shows, recent apps, notifications and photos stay out of sight (see [forGuests]). */
+    val guestMode: Boolean = false,
+    /** Guest mode's tile in quick settings; [quickHidden] can't say this, as it's off until turned on. */
+    val guestTile: Boolean = false,
+    /** Set by "Set up without a computer": remind to turn network debugging off while it's still on. */
+    val debuggingReminder: Boolean = false,
     /** When the TV turns on: null = the home screen, "app:<package>" or "input:<id>". */
     val startup: String? = null,
     /** Signed-in Jellyfin server for the Jellyfin row; null = not connected. */
@@ -223,6 +233,9 @@ data class LauncherConfig(
     val kidsDailyMinutes: Int = 0,
     val kidsUsedOn: String = "",
     val kidsUsedMinutes: Int = 0,
+    /** Wrong PINs since the last right one or wait, and until when (System.currentTimeMillis) no PIN is taken. */
+    val kidsWrongPins: Int = 0,
+    val kidsLockedUntil: Long = 0,
     /** Minutes without input before the screensaver; 0 = never. */
     val idleMinutes: Int = 2,
     /** App tiles in the theme colour with the app's icon, instead of each app's own banner. */
@@ -354,6 +367,39 @@ fun LauncherConfig.kidsUsedToday() = if (kidsUsedOn == LocalDate.now().toString(
 
 /** In kids mode, whether today's app time is used up. */
 fun LauncherConfig.kidsOutOfTime() = kidsMode && kidsDailyMinutes > 0 && kidsUsedToday() >= kidsDailyMinutes
+
+private const val PIN_TRIES = 5
+private const val PIN_WAIT_MINUTES = 5
+
+/** Minutes until a PIN can be tried again; 0 = now. */
+fun LauncherConfig.pinWaitMinutes(now: Long): Int {
+    val left = (kidsLockedUntil - now + MINUTE - 1) / MINUTE
+    // Longer than a wait can be: the TV's clock was set back. Don't lock the parents out until it catches up.
+    return if (left in 1..PIN_WAIT_MINUTES) left.toInt() else 0
+}
+
+/** After a wrong PIN: every [PIN_TRIES] of them, a wait. */
+fun LauncherConfig.wrongPin(now: Long): LauncherConfig =
+    if (kidsWrongPins + 1 < PIN_TRIES) copy(kidsWrongPins = kidsWrongPins + 1)
+    else copy(kidsWrongPins = 0, kidsLockedUntil = now + PIN_WAIT_MINUTES * MINUTE)
+
+private val PERSONAL_SECTIONS = setOf(HomeSection.WatchNext, HomeSection.Jellyfin, HomeSection.Plex, HomeSection.Recent)
+
+/** The settings to show the home screen and screensaver with: in guest mode, without what's personal. Never save this. */
+fun LauncherConfig.forGuests(): LauncherConfig = if (!guestMode) this else copy(
+    hiddenSections = hiddenSections + PERSONAL_SECTIONS,
+    morningFirst = morningFirst.takeIf { it !in PERSONAL_SECTIONS },
+    eveningFirst = eveningFirst.takeIf { it !in PERSONAL_SECTIONS },
+    topShelf = false,
+    ownMedia = OwnMedia.Off, links = emptyList(), immich = null,
+)
+
+/** Guest mode on or off. Its tile stays once used, or it would vanish from under focus when pressed. */
+fun LauncherConfig.toggleGuestMode(): LauncherConfig = copy(guestMode = !guestMode, guestTile = true)
+
+/** The quick settings tiles to show, in order. In guest mode its tile always shows: it's the way out. */
+val LauncherConfig.quickTiles: List<QuickTileKind>
+    get() = (quickOrder + QuickTileKind.entries).distinct().filter { if (it == QuickTileKind.Guest) guestTile || guestMode else it !in quickHidden }
 
 /** Copies of earlier settings kept on the TV. */
 private const val HISTORY_SIZE = 10

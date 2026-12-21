@@ -60,7 +60,7 @@ data class ReadyLook(val name: String, val description: String, val look: Look)
 val READY_LOOKS = listOf(
     ReadyLook("Aerial", "Panels tinted by the aerial", Look()),
     ReadyLook(
-        "Frosted glass", "See-through panels, tilting tiles",
+        "Frosted glass", "See-through panels",
         Look(glass = Glass.Frosted, panelOpacity = 45, roundness = 140, tileDepth = TileDepth.Subtle, focusColor = FocusColor.App, launchAnimation = LaunchAnimation.Fast),
     ),
     ReadyLook(
@@ -68,7 +68,7 @@ val READY_LOOKS = listOf(
         Look(panelOpacity = 80, roundness = 40, fontWeight = -100, clockFace = ClockFace.Thin, ambientClockFace = ClockFace.Thin),
     ),
     ReadyLook(
-        "Playful", "Bold tinted tiles, with sound",
+        "Playful", "Tinted tiles, with sound",
         Look(tintedTiles = true, roundness = 140, fontWeight = 100, tileDepth = TileDepth.Strong, focusColor = FocusColor.App, launchAnimation = LaunchAnimation.Slow, focusSounds = FocusSounds.Soft),
     ),
 )

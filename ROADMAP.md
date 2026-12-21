@@ -122,6 +122,9 @@ Two rules hold for all of it:
 - [x] **Home Assistant.** Sign in with a long-lived token (More options > System). Lights, switches, scenes and scripts as buttons in a Home row; a doorbell sensor shows its camera for 30 seconds when it rings.
 - [x] **Kids profile.** Kids mode (More options): only the chosen apps, at chosen hours (any time, 07:00 to 19:00 or 07:00 to 20:00); the top bar buttons and the remote's Input button need the PIN.
 - [x] **Daily time limit.** Kids mode: 30 to 120 minutes of apps a day, counted from opening an app until the home screen is back. Inputs already need the PIN in kids mode.
+- [x] **Kids mode without a way around.** Remote shortcuts and "When the TV turns on" keep to the chosen apps, hours and daily time; five wrong PINs mean a five-minute wait.
+- [x] **Guest mode.** Hides Continue Watching, Jellyfin, Plex, recent apps, notifications and your own photos (Settings > Privacy). Choices: on or off, and a quick settings button for it.
+- [x] **Privacy page.** What Aerial can access and which servers it connects to, with how to turn them off, the weather included. After Set up without a computer, a reminder while network debugging is still on.
 
 ## Quality and distribution
 

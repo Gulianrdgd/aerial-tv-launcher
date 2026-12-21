@@ -249,7 +249,7 @@ private fun StepPage(
                 5 -> {
                     MenuRow(
                         Symbols.Layout, "Top Shelf",
-                        value = if (config.topShelf) "On · select to turn off" else "Off · what the app you focus in the dock offers, above it",
+                        value = if (config.topShelf) "On · select to turn off" else "Off · shows picks from the selected dock app",
                         onClick = {
                             if (!config.topShelf && !watchNext) onWatchNext()
                             update { it.copy(topShelf = !it.topShelf) }

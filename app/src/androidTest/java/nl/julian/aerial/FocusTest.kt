@@ -13,6 +13,7 @@ import androidx.test.uiautomator.Until
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import nl.julian.aerial.data.HomeSection
 import nl.julian.aerial.data.ConfigStore
 import nl.julian.aerial.data.Folder
 import nl.julian.aerial.data.LauncherConfig
@@ -21,6 +22,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -209,5 +211,135 @@ class FocusTest {
         assertTrue(device.wait(Until.gone(By.text("Welcome to Aerial")), 3_000))
         home()
         assertEquals("YouTube", focused().label)
+    }
+
+    @Test
+    fun mutingANotificationHidesItsKindUntilUnmuted() {
+        fun post() = device.executeShellCommand("cmd notification post -t Nagging aerial-test Again")
+        fun waitGone(text: String) = assertTrue("$text is still there", device.wait(Until.gone(By.text(text)), 3_000))
+        fun waitFor(text: String) = assertTrue("$text isn't there", device.wait(Until.hasObject(By.text(text)), 3_000))
+        device.executeShellCommand("cmd notification allow_listener ${context.packageName}/nl.julian.aerial.media.LauncherListenerService")
+        post()
+        start(base())
+        press(device::pressDPadUp)
+        // Alerts is left of Settings; with a badge on it, its own label starts with the count.
+        repeat(6) { if (!focused().label.contains("Settings")) press(device::pressDPadRight) }
+        press(device::pressDPadLeft)
+        ok()
+        waitFor("Nagging")
+        repeat(8) { if (!device.hasObject(By.focused(true).hasDescendant(By.text("Nagging")))) press(device::pressDPadDown) }
+        val hold = { device.executeShellCommand("input keyevent --longpress KEYCODE_DPAD_CENTER"); true }
+        press(hold)
+        // The hold's own release must not choose anything.
+        waitFor("Don't show these again")
+        assertEquals("Dismiss", focused().label)
+        press(device::pressBack)
+        waitFor("Clear all")
+        assertTrue("Back didn't return to the notification", device.hasObject(By.focused(true).hasDescendant(By.text("Nagging"))))
+        press(hold)
+        press(device::pressDPadDown)
+        ok()
+        waitGone("Nagging")
+        assertOnScreen(focused())
+        // Posted again, it stays away.
+        post()
+        Thread.sleep(1_000)
+        assertTrue("A muted notification came back", !device.hasObject(By.text("Nagging")))
+        waitFor("Muted · select to show again")
+        repeat(8) { press(device::pressDPadDown) }
+        ok()
+        waitFor("Nagging")
+        assertOnScreen(focused())
+    }
+
+    private fun holdOk() = press { device.executeShellCommand("input keyevent --longpress KEYCODE_DPAD_CENTER"); true }
+
+    @Test
+    fun everyRowOfTheAppMenuCanBeSeen() {
+        start(base())
+        holdOk()
+        assertTrue("The menu didn't open", device.wait(Until.hasObject(By.text("Rename")), 3_000))
+        repeat(12) {
+            press(device::pressDPadDown)
+            val now = focused()
+            assertTrue("${now.label} is cut off: ${now.bounds}", now.bounds.height() > device.displayHeight / 14)
+        }
+        assertTrue("App info can't be seen", device.hasObject(By.text("App info")))
+    }
+
+    @Test
+    fun theForecastKeepsTheRemoteToItself() {
+        start(base().copy(barShowsWeather = true))
+        // The weather comes from the network; without it there's no tile to select.
+        assumeTrue(device.wait(Until.hasObject(By.textContains("°")), 10_000))
+        press(device::pressDPadUp)
+        repeat(6) { if (!focused().label.contains("°") && !device.hasObject(By.focused(true).hasDescendant(By.textContains("°")))) press(device::pressDPadLeft) }
+        ok()
+        assertTrue("The forecast didn't open", device.wait(Until.hasObject(By.text("Next days")), 3_000))
+        repeat(6) { press(device::pressDPadDown) }
+        ok()
+        assertTrue("OK reached the home screen behind the forecast", device.hasObject(By.text("Next days")))
+        press(device::pressBack)
+        assertTrue("The forecast didn't close", device.wait(Until.gone(By.text("Next days")), 3_000))
+        focused() // Refreshes the cached tree.
+        assertTrue("Focus didn't return to the weather", device.hasObject(By.focused(true).hasDescendant(By.textContains("°"))))
+    }
+
+    private fun kids() = base().copy(kidsMode = true, kidsPin = "1234", kidsApps = listOf(youtube))
+
+    private fun inFront(pkg: String) = device.wait(Until.hasObject(By.pkg(pkg).depth(0)), 8_000) == true
+
+    @Test
+    fun aShortcutInKidsModeOpensOnlyWhatsAllowed() {
+        start(kids())
+        context.startActivity(MainActivity.openInKidsMode(context, play))
+        Thread.sleep(3_000)
+        assertTrue("An app that isn't allowed opened", device.hasObject(By.pkg(context.packageName).depth(0)))
+        context.startActivity(MainActivity.openInKidsMode(context, youtube))
+        assertTrue("The allowed app didn't open", inFront(youtube))
+        // Time's up: the same shortcut stays home.
+        home()
+        runBlocking { store.update { it.copy(kidsDailyMinutes = 30, kidsUsedOn = java.time.LocalDate.now().toString(), kidsUsedMinutes = 30) } }
+        context.startActivity(MainActivity.openInKidsMode(context, youtube))
+        assertTrue("The shortcut ignored the time limit", device.wait(Until.hasObject(By.text("Time's up")), 5_000))
+    }
+
+    @Test
+    fun fiveWrongPinsMeanAWait() {
+        start(kids())
+        press(device::pressDPadUp)
+        repeat(6) { if (!focused().label.contains("Settings")) press(device::pressDPadRight) }
+        ok()
+        assertTrue(device.wait(Until.hasObject(By.text("Enter the PIN")), 3_000))
+        fun enter(pin: String) {
+            repeat(4) { device.executeShellCommand("input keyevent KEYCODE_DEL") }
+            device.executeShellCommand("input text $pin")
+            device.executeShellCommand("input keyevent KEYCODE_ENTER")
+            Thread.sleep(500)
+        }
+        enter("1111")
+        assertTrue("A wrong PIN wasn't refused", device.wait(Until.hasObject(By.text("That's not the PIN")), 3_000))
+        repeat(4) { enter("1111") }
+        assertTrue("No wait after five", device.wait(Until.hasObject(By.textStartsWith("Too many wrong PINs")), 3_000))
+        enter("1234")
+        assertTrue("The PIN was taken during the wait", device.hasObject(By.text("Enter the PIN")))
+        runBlocking { store.update { it.copy(kidsLockedUntil = 0) } }
+        enter("1234")
+        assertTrue("The right PIN was refused after the wait", device.wait(Until.hasObject(By.text("Language & region")), 3_000))
+    }
+
+    @Test
+    fun guestModeHidesWhatsPersonal() {
+        start(base().copy(guestMode = true, hiddenSections = setOf(HomeSection.WatchNext), recent = listOf("com.android.tv.settings")))
+        assertTrue("Recent apps are still there", !device.hasObject(By.text("Recent")))
+        // Its tile is the way out: past All apps, last in the second row of quick settings.
+        repeat(3) { press(device::pressDPadDown) }
+        repeat(3) { press(device::pressDPadRight) }
+        assertTrue("Didn't reach Guest mode: ${focused()}", focused().label.contains("Guest mode"))
+        ok()
+        Thread.sleep(1_500)
+        assertTrue("Focus left the tile: ${focused()}", focused().label.contains("Guest mode"))
+        home()
+        assertTrue("Recent apps didn't come back", device.wait(Until.hasObject(By.text("Recent")), 5_000))
     }
 }

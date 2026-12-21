@@ -1,5 +1,11 @@
 package nl.julian.aerial.ui
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.remember
 import nl.julian.aerial.data.QuickTileKind
@@ -60,6 +66,8 @@ fun QuickSettings(
     sleepAt: Long,
     onCycleSleep: () -> Unit,
     onPictureOff: () -> Unit,
+    guestMode: Boolean,
+    onToggleGuest: () -> Unit,
     /** The tiles to show, in order. */
     tiles: List<QuickTileKind> = QuickTileKind.entries,
     modifier: Modifier = Modifier,
@@ -74,6 +82,15 @@ fun QuickSettings(
         while (sleepAt > value) {
             delay(30_000)
             value = System.currentTimeMillis()
+        }
+    }
+    // Leaving guest mode brings rows back above this one, some a moment later: keep the pressed tile on screen.
+    val guestView = remember { BringIntoViewRequester() }
+    var guestFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(guestMode) {
+        repeat(10) {
+            delay(100)
+            if (guestFocused) guestView.bringIntoView()
         }
     }
     val tile: @Composable (QuickTileKind, Modifier) -> Unit = { kind, m ->
@@ -117,6 +134,10 @@ fun QuickSettings(
             QuickTileKind.PictureOff -> QuickTile(
                 Symbols.PictureOff, "Picture off", "Sound stays on", active = false,
                 onClick = onPictureOff, modifier = m,
+            )
+            QuickTileKind.Guest -> QuickTile(
+                Symbols.Guest, "Guest mode", if (guestMode) "On" else "Off", active = guestMode,
+                onClick = onToggleGuest, modifier = m.bringIntoViewRequester(guestView).onFocusChanged { guestFocused = it.isFocused },
             )
         }
     }

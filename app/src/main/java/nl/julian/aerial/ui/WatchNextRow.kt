@@ -191,8 +191,9 @@ internal fun WatchNextCard(
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0.45f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.72f),
+                    0.2f to Color.Transparent,
+                    0.55f to Color.Black.copy(alpha = 0.55f),
+                    1f to Color.Black.copy(alpha = 0.85f),
                 )
             )
         )

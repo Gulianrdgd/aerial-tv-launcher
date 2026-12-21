@@ -28,6 +28,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import nl.julian.aerial.ui.Text
+import nl.julian.aerial.ui.tr
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import nl.julian.aerial.theme.LocalSurfaces
@@ -76,7 +77,7 @@ fun AccessDialog(onDismiss: () -> Unit) {
                             .padding(12.dp),
                     )
                     Text(
-                        "Scan the code for step-by-step instructions. No computer? Settings, System, Set up without a computer does it on the TV itself.",
+                        "Scan the code for step-by-step instructions. No computer? Use Settings > System > Set up without a computer.",
                         style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.align(Alignment.End)) {
@@ -85,7 +86,7 @@ fun AccessDialog(onDismiss: () -> Unit) {
                     }
                 }
                 Image(
-                    qr, contentDescription = "QR code for the instructions",
+                    qr, contentDescription = tr("QR code for the instructions"),
                     filterQuality = FilterQuality.None,
                     modifier = Modifier
                         .size(200.dp)

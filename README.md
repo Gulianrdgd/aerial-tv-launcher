@@ -18,16 +18,19 @@ Aerial is free forever. I use it on my own TV, and I'm not going to pay myself f
 
 ## Features
 
-- **Home screen:** a bold clock on the aerial with the date and a two-hour rain forecast, a six-app dock with each app's own banner, a Continue Watching row from your streaming apps, quick settings, and the rest of your apps. Hold OK on an app to move, pin, hide or uninstall it.
-- **Screensaver:** after two minutes without input the panels fade and the aerial plays full screen, much like Chromecast's ambient mode, with its name, the time, the weather and whatever is playing. It can also be the TV's own Android screensaver, so it shows over any app.
-- **Aerials your way:** pick cities, nature, underwater or space, play day clips by day and night clips after sunset, like or skip clips by holding OK, and play 4K HDR on TVs that support it.
-- **Your own backgrounds:** photos and videos from a USB stick or SD card, or the address of a video, a live stream or a web folder.
-- **Now Playing and notifications:** a card with album art and play controls, and a notifications panel.
-- **Media rows:** Jellyfin (Continue watching, Next up) and Plex (On Deck) rows, after you sign in.
-- **Inputs:** switch HDMI ports by the names you gave them, and pin an input such as "HDMI 2 · PlayStation" to the dock.
-- **Everyday extras:** weather forecast by the hour or day, night mode that dims the panels, a sleep timer, picture off with sound still playing, status icons for network and storage, and an optional app or input that opens when the TV turns on.
-- **Kids mode:** apps open only during the hours you allow.
-- **Burn-in protection:** the screensaver's clock and title drift slightly every few minutes.
+- A bold clock on the aerial with the date and a two-hour rain forecast, a six-app dock with each app's own banner, a Continue Watching row from your streaming apps, quick settings, and the rest of your apps. Hold OK on an app to move, pin, rename, hide or uninstall it, or to give it your own artwork.
+- A Top Shelf above the dock with picks from the app you've selected, and a Live TV row with your channels and what's on now.
+- Search across apps, inputs, live channels and Continue Watching.
+- A screensaver: after two minutes without input the panels fade and the aerial plays full screen, much like Chromecast's ambient mode, with its name, the time, the weather and whatever is playing. It can also be the TV's own Android screensaver, so it shows over any app.
+- Aerials you choose: cities, nature, underwater or space, day clips by day and night clips after sunset, in 4K HDR on TVs that support it. Hold OK on a clip to like or skip it.
+- Your own backgrounds: photos and videos from a USB stick, SD card or Immich, or the address of a video, a live stream or a web folder.
+- What's playing, with album art and play controls, and a panel for notifications. Hold OK on a notification to stop seeing that kind.
+- Jellyfin (Continue watching, Next up) and Plex (On Deck) rows, and Home Assistant buttons, after you sign in.
+- HDMI ports by the names you gave them. You can pin an input such as "HDMI 2 · PlayStation" to the dock.
+- Kids mode: only the apps you choose, during the hours you allow, with a PIN for the rest.
+- Guest mode: one press hides Continue Watching, recent apps, notifications and your own photos until you turn it off.
+- A Privacy page in Settings with what Aerial can access and every server it connects to, and how to turn off what you don't want.
+- A forecast by the hour or day, night mode that dims the panels, a sleep timer, picture off with sound still playing, status icons, burn-in protection, and an app or input that opens when the TV turns on.
 
 Everything added since 0.2 is off until you turn it on. [ROADMAP.md](ROADMAP.md) lists what's there and what's planned.
 
@@ -37,7 +40,7 @@ Everything added since 0.2 is off until you turn it on. [ROADMAP.md](ROADMAP.md)
 
 ## Aerials
 
-There are 265 clips, at 1080p or 4K on the Apple ones, from Apple's TV screensaver, from Fire TV and from community collections. Each one is tagged as city, nature, underwater or space, so you can pick the scenery in Settings or in the quick settings row.
+There are 289 clips, at 1080p or 4K on the Apple ones, from Apple's TV screensaver, from Fire TV and from community collections. Each one is tagged as city, nature, underwater or space, so you can pick the scenery in Settings or in the quick settings row.
 
 Clips stream when they're shown and nothing is downloaded ahead. The last one or two clips stay in a 300 MB cache, so the screen comes up straight away after a restart and still has something to play when you're offline.
 
@@ -45,7 +48,7 @@ Clips stream when they're shown and nothing is downloaded ahead. The last one or
 
 ![Aerial settings: categories on the left, the Looks settings on the right](docs/screenshots/settings.png)
 
-Settings open from the gear in the top bar. The categories are on the left and their settings on the right, with the path at the top, so you always know where you are. A choice lists all its options at once, and on/off settings have a switch.
+Settings open from the gear in the top bar. The categories are on the left and their settings on the right, with the path at the top. A choice lists all its options at once, and on/off settings have a switch.
 
 ![Aerial's setup on first start, at the Aerials step](docs/screenshots/setup.png)
 
@@ -96,7 +99,7 @@ adb shell pm disable-user --user 0 com.google.android.tvlauncher
 
 ### Without a computer
 
-You can install Aerial on the TV itself. Afterwards, Aerial can do what the adb commands above do, on the TV itself: Settings › System › Set up without a computer. It turns on Now Playing and notifications, compiles Aerial, and if you choose, switches off the stock launcher.
+You can install Aerial on the TV itself. Afterwards, Aerial can do what the adb commands above do, on the TV itself: Settings › System › Set up without a computer. It turns on Now Playing and notifications and compiles Aerial. If you choose, it also turns on the Remote buttons service and switches off the stock launcher.
 
 It needs the TV's **network debugging**: open the TV's settings, About, select Build seven times, then turn on Network debugging in Developer options (on Fire TV: ADB debugging). Wireless debugging, the pairing-code kind from Android 11, isn't used. When you select Set up, the TV asks "Allow USB debugging?" for a computer: that's Aerial; choose Allow. Aerial runs only those steps and disconnects. Developer options › Revoke debugging authorisations takes the permission back.
 
@@ -119,7 +122,7 @@ Before you use it, or any similar tool:
 
 Continue Watching asks for access the first time you select it, through the usual Android dialog.
 
-Now Playing and notifications need notification access. Android TV has no screen to grant that, so do it once over adb:
+Now Playing and notifications need notification access. Android TV has no screen to grant that, so do it on the TV with [Set up without a computer](#without-a-computer), or once over adb:
 
 ```sh
 adb shell cmd notification allow_listener nl.julian.aerial/nl.julian.aerial.media.LauncherListenerService

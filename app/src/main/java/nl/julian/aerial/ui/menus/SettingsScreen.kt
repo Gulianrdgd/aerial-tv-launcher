@@ -10,7 +10,10 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +50,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -62,6 +69,7 @@ import nl.julian.aerial.theme.FluidEasing
 import nl.julian.aerial.theme.LocalSurfaces
 import nl.julian.aerial.theme.Symbols
 import nl.julian.aerial.ui.Text
+import nl.julian.aerial.ui.rememberMinimalScroll
 import nl.julian.aerial.ui.tr
 
 /** One row in a settings category. */
@@ -131,6 +139,20 @@ fun SettingsPage(
     }
 }
 
+private val FADE = 28.dp
+
+/** Fades the rows out at an edge there are more behind, instead of cutting them off. */
+private fun Modifier.fadeEdges(state: ScrollableState, color: Color) = drawWithContent {
+    drawContent()
+    val h = FADE.toPx()
+    val clear = color.copy(alpha = 0f)
+    if (state.canScrollBackward) drawRect(Brush.verticalGradient(listOf(color, clear), 0f, h), size = Size(size.width, h))
+    if (state.canScrollForward) drawRect(
+        Brush.verticalGradient(listOf(clear, color), size.height - h, size.height),
+        topLeft = Offset(0f, size.height - h), size = Size(size.width, h),
+    )
+}
+
 /**
  * Settings as two panes, like the TV's own settings: categories on the
  * left, the focused category's settings on the right, and the path at the
@@ -138,6 +160,7 @@ fun SettingsPage(
  * options in the right pane, and so do pages such as Home layout
  * ([subpage]). Back always goes one level up.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SettingsScreen(
     categories: List<SettingCategory>,
@@ -198,6 +221,8 @@ fun SettingsScreen(
         }
     }
 
+    val leftScroll = rememberScrollState()
+    val edge = LocalSurfaces.current.lowest
     Overlay(onDismiss = { if (inRight || subpage != null || picking != null) up() else onDismiss() }) {
         Column(
             Modifier
@@ -211,13 +236,15 @@ fun SettingsScreen(
             val third = if (subpage != null) host.title else picking?.let { category.items.getOrNull(it)?.title }
             Breadcrumb(listOfNotNull("Settings", category.name, third))
             Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxSize()) {
+            // Rows stop short of the faded edges, so the focused one is never under the fade.
+            CompositionLocalProvider(LocalBringIntoViewSpec provides rememberMinimalScroll(FADE)) { Row(Modifier.fillMaxSize()) {
                 // Left: categories. Moving through them shows their settings; OK or Right moves into them.
                 Column(
                     Modifier
                         .width(300.dp)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
+                        .fadeEdges(leftScroll, edge)
+                        .verticalScroll(leftScroll)
                         .onPreviewKeyEvent { e ->
                             if (e.type == KeyEventType.KeyDown && (e.key == Key.DirectionUp || e.key == Key.DirectionDown)) movingInLeft = true
                             false
@@ -265,7 +292,8 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     val open = picking?.let { category.items.getOrNull(it) as? SettingItem.Choice }
-                    val scrolling = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    val pageScroll = rememberScrollState()
+                    val scrolling = Modifier.fillMaxSize().fadeEdges(pageScroll, edge).verticalScroll(pageScroll)
                     when {
                         !paneReady -> Unit
                         subpage != null -> Column(scrolling, verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -289,7 +317,7 @@ fun SettingsScreen(
                             }
                         }
                         else -> {
-                            LazyColumn(Modifier.fillMaxSize(), state = rowsState, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            LazyColumn(Modifier.fillMaxSize().fadeEdges(rowsState, edge), state = rowsState, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 itemsIndexed(category.items) { i, item ->
                                     ItemRow(item, rows[i], onFocused = { lastRow = i }) { picking = i }
                                 }
@@ -306,7 +334,7 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
+            } }
         }
     }
     // Count each time a choice or page closes, so the row that opened it takes focus again.

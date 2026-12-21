@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import nl.julian.aerial.ui.Text
+import nl.julian.aerial.ui.tr
 import coil3.compose.AsyncImage
 import nl.julian.aerial.data.NowPlaying
 import nl.julian.aerial.theme.LocalSurfaces
@@ -169,7 +170,7 @@ private fun PlayPauseButton(playing: Boolean, onClick: () -> Unit) {
     ) { focused ->
         Icon(
             painterResource(if (playing) Symbols.Pause else Symbols.Play),
-            contentDescription = if (playing) "Pause" else "Play",
+            contentDescription = tr(if (playing) "Pause" else "Play"),
             tint = if (focused) cs.inverseOnSurface else cs.onPrimary,
             modifier = Modifier.align(Alignment.Center).size(20.dp),
         )
@@ -185,7 +186,7 @@ private fun SkipButton(@DrawableRes icon: Int, label: String, onClick: () -> Uni
         modifier = Modifier.size(BUTTON),
         focusedScale = 1.12f,
     ) {
-        Icon(painterResource(icon), contentDescription = label, modifier = Modifier.align(Alignment.Center).size(16.dp))
+        Icon(painterResource(icon), contentDescription = tr(label), modifier = Modifier.align(Alignment.Center).size(16.dp))
     }
 }
 

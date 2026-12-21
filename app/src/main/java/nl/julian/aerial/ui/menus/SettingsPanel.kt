@@ -43,6 +43,7 @@ import nl.julian.aerial.data.ThemeSource
 import android.net.Uri
 import androidx.compose.runtime.produceState
 import nl.julian.aerial.data.UpdateCheck
+import nl.julian.aerial.data.toggleGuestMode
 import nl.julian.aerial.data.Backup
 import android.content.Intent
 import android.provider.Settings
@@ -67,6 +68,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -110,6 +112,8 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
     var startupOpen by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
     var selfAdbOpen by remember { mutableStateOf(false) }
+    var accessOpen by remember { mutableStateOf(false) }
+    var connectionsOpen by remember { mutableStateOf(false) }
     var kidsAppsOpen by remember { mutableStateOf(false) }
     var haOpen by remember { mutableStateOf(false) }
     /** Plex sign-in: the code to enter at plex.tv/link while Aerial waits, or why it failed. */
@@ -175,7 +179,12 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
     val newVersion by produceState<String?>(null, config.updateCheck) {
         value = if (config.updateCheck) UpdateCheck.newer(context) else null
     }
-    val remoteOn = remember { RemoteButtonsService.isEnabled(context) }
+    // Checked again on return from Accessibility settings, and after setup without a computer.
+    var remoteOn by remember { mutableStateOf(RemoteButtonsService.isEnabled(context)) }
+    LifecycleResumeEffect(Unit) {
+        remoteOn = RemoteButtonsService.isEnabled(context)
+        onPauseOrDispose { }
+    }
     // A package-manager query: off the main thread, so it doesn't hold up opening Settings.
     val packs by produceState(emptyList<Pair<String, String>>()) {
         value = withContext(Dispatchers.IO) { IconPacks.installed(context) }
@@ -208,7 +217,7 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
                     }
                 }
             },
-            action(Symbols.Computer, "Set up without a computer", "Notification access, Home app and speed, over network debugging") { selfAdbOpen = true },
+            action(Symbols.Computer, "Set up without a computer", "Notification access, Remote buttons, Home app and speed, over network debugging") { selfAdbOpen = true },
             action(Symbols.Storage, "Earlier settings", "Go back to how Aerial was on an earlier day") { historyOpen = true },
             toggle(Symbols.Hide, "Hide from recent apps", config.hideFromRecents) { it.copy(hideFromRecents = !it.hideFromRecents) },
             toggle(Symbols.Home, "Keep Aerial in memory", config.keepInMemory, "Home opens at once after other apps, for a little memory") { it.copy(keepInMemory = !it.keepInMemory) },
@@ -278,7 +287,7 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
             choice(Symbols.Clock, "Clock face", config.clockFace, ClockFace.entries, { it.label }) { c, v -> c.copy(clockFace = v) },
             choice(Symbols.Screensaver, "Screensaver clock", config.ambientClockFace, ClockFace.entries, { it.label }) { c, v -> c.copy(ambientClockFace = v) },
         )),
-        SettingCategory(Symbols.Cloud, "Top bar", listOf(
+        SettingCategory(Symbols.TopBar, "Top bar", listOf(
             choice(
                 Symbols.Style, "Style", config.topBarStyle, TopBarStyle.entries, { it.label },
                 if (config.topBarStyle == TopBarStyle.Editorial) "The clock on the aerial, buttons in a pill" else "The original panel of tiles",
@@ -327,7 +336,7 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
             action(
                 Symbols.Layout, "Top Shelf",
                 when {
-                    !config.topShelf -> "Off · what the app you focus in the dock offers, above it"
+                    !config.topShelf -> "Off · shows picks from the selected dock app"
                     !watchNextAccess -> "On · select to allow access to TV listings"
                     else -> "On · select to turn off"
                 },
@@ -423,7 +432,13 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
             ) { c, v -> c.copy(kidsDailyMinutes = v) },
             action(Symbols.PinCode, "PIN", if (config.kidsPin.isEmpty()) "Not set" else "Set · select to change") { pinThenOn = false; pinDialog = true },
         )),
-        SettingCategory(Symbols.Home, "Connected services", listOf(
+        SettingCategory(Symbols.Shield, "Privacy", listOf(
+            toggle(Symbols.Guest, "Guest mode", config.guestMode, "Hides Continue Watching, recent apps, notifications and your own photos") { it.toggleGuestMode() },
+            toggle(Symbols.Guest, "Guest mode button", config.guestTile, "In quick settings, to switch it with one press") { it.copy(guestTile = !it.guestTile) },
+            action(Symbols.Show, "What Aerial can access", "Notifications, what you watch, photos, the remote") { accessOpen = true },
+            action(Symbols.Language, "Where Aerial connects", "Every server, why, and how to stop it") { connectionsOpen = true },
+        )),
+        SettingCategory(Symbols.Services, "Connected services", listOf(
             action(
                 Symbols.Photos, "Immich",
                 config.immich?.let { "Connected to ${it.server.substringAfter("://")} · select to sign out" }
@@ -480,7 +495,9 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
         haOpen -> { { HomeAssistantPanel(config, { change -> update(change) }, onDismiss = { haOpen = false }) } }
         kidsAppsOpen -> { { KidsAppsPanel(config, { change -> update(change) }, onDismiss = { kidsAppsOpen = false }) } }
         historyOpen -> { { HistoryPanel(onDismiss = { historyOpen = false }) } }
-        selfAdbOpen -> { { SelfAdbPanel(onDismiss = { selfAdbOpen = false }) } }
+        accessOpen -> { { PrivacyAccessPanel(onDismiss = { accessOpen = false }) } }
+        connectionsOpen -> { { ConnectionsPanel(config, { change -> update(change) }, onDismiss = { connectionsOpen = false }) } }
+        selfAdbOpen -> { { SelfAdbPanel(onDismiss = { selfAdbOpen = false; remoteOn = RemoteButtonsService.isEnabled(context) }) } }
         startupOpen -> { { StartupPanel(config, { change -> update(change) }, onDismiss = { startupOpen = false }) } }
         shortcutsOpen -> { { ShortcutsPanel(config, remoteOn, { change -> update(change) }, onDismiss = { shortcutsOpen = false }) } }
         else -> null

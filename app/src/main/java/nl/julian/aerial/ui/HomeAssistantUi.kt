@@ -131,7 +131,7 @@ fun DoorbellWatcher(ha: HaConfig) {
             Text("Someone's at the door", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
             frame?.let {
                 Image(
-                    it, contentDescription = "Doorbell camera", contentScale = ContentScale.Crop,
+                    it, contentDescription = tr("Doorbell camera"), contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)),
                 )
             }

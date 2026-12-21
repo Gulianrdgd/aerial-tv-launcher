@@ -12,8 +12,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
+import nl.julian.aerial.data.ConfigStore
 import nl.julian.aerial.data.SelfAdb
 import nl.julian.aerial.data.SetupStep
+import nl.julian.aerial.remote.RemoteButtonsService
 import nl.julian.aerial.theme.Symbols
 
 /**
@@ -28,6 +30,8 @@ fun SelfAdbPanel(onDismiss: () -> Unit, switchOffStock: Boolean = false) {
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     var stock by remember { mutableStateOf(switchOffStock) }
+    val remoteOff = remember { !RemoteButtonsService.isEnabled(context) }
+    var remote by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
     var steps by remember { mutableStateOf<List<SetupStep>?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -48,6 +52,11 @@ fun SelfAdbPanel(onDismiss: () -> Unit, switchOffStock: Boolean = false) {
             value = if (stock) "Yes · for TVs where Home keeps opening it" else "No · select if Home keeps opening the TV's own home screen",
             onClick = { stock = !stock },
         )
+        if (remoteOff) MenuRow(
+            Symbols.Remote, "Also turn on Remote buttons",
+            value = if (remote) "Yes · Aerial gets accessibility access" else "No · select for remote shortcuts, the sleep timer and the Input button",
+            onClick = { remote = !remote },
+        )
         MenuRow(
             Symbols.Play, "3. Set up",
             value = when {
@@ -61,8 +70,11 @@ fun SelfAdbPanel(onDismiss: () -> Unit, switchOffStock: Boolean = false) {
                 failure = null
                 steps = null
                 scope.launch {
-                    SelfAdb.setUp(context, stock)
-                        .onSuccess { steps = it }
+                    SelfAdb.setUp(context, stock, remote)
+                        .onSuccess {
+                            steps = it
+                            ConfigStore.get(context).update { c -> c.copy(debuggingReminder = true) }
+                        }
                         .onFailure { failure = it.message ?: "Couldn't reach the TV's debugging" }
                     running = false
                 }
@@ -72,6 +84,11 @@ fun SelfAdbPanel(onDismiss: () -> Unit, switchOffStock: Boolean = false) {
         steps?.forEach { step ->
             MenuRow(if (step.ok) Symbols.Show else Symbols.Info, step.name, value = if (step.ok) "Done" else step.note ?: "Didn't work", onClick = {})
         }
+        if (steps != null) MenuRow(
+            Symbols.Computer, "4. Turn off network debugging",
+            value = "Select to open Developer options. Aerial doesn't need it any more, and while it's on, devices on your network can ask to control the TV.",
+            onClick = { context.startSafely(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) },
+        )
         MenuRow(
             Symbols.Shield, "Only these steps",
             value = "Aerial runs nothing else and disconnects. Revoke debugging authorisations takes it back.",

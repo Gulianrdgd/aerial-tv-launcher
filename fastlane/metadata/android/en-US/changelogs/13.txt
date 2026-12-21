@@ -1,5 +1,7 @@
-New: Live TV row, Top Shelf, Immich photos, picture brightness, colour and blur, VPN and speed icons, search, your own app artwork, ready-made looks.
+New: Live TV, Top Shelf, Immich photos, search, picture brightness, colour and blur, ready-made looks.
+Guest mode, a Privacy page, and stricter kids mode.
 Set up without a computer, over network debugging.
-Settings survive updates, with earlier versions to go back to; crash reports.
-Aerials and night mode follow sunrise and sunset.
-Fixed: Square corners crashing, notifications not opening, squashed music buttons, lost focus.
+Hide notifications you don't want to see again.
+Settings survive updates; crash reports.
+Fully translated: Dutch, German, French, Spanish, Italian, Portuguese.
+Fixed: Square corners crashing, notifications not opening, lost focus.

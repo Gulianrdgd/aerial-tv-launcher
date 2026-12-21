@@ -1,5 +1,14 @@
 package nl.julian.aerial.ui
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
+import nl.julian.aerial.data.SelfAdb
+import nl.julian.aerial.data.forGuests
+import nl.julian.aerial.data.pinWaitMinutes
+import nl.julian.aerial.data.wrongPin
+import nl.julian.aerial.data.quickTiles
+import nl.julian.aerial.data.toggleGuestMode
 import nl.julian.aerial.ui.menus.SetupWizard
 import nl.julian.aerial.ui.menus.SelfAdbPanel
 import nl.julian.aerial.data.ShelfRepository
@@ -97,6 +106,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.julian.aerial.data.AmbientInfo
@@ -153,6 +163,9 @@ fun HomeScreen(
     pictureOff: Boolean,
     onStartScreensaver: () -> Unit,
     onPictureOff: () -> Unit,
+    /** Kids mode: an app a remote shortcut or the start-up setting asked for; [onKidsApp] once it's dealt with. */
+    kidsApp: String?,
+    onKidsApp: () -> Unit,
 ) {
     val context = LocalContext.current
     var rescanTick by remember { mutableIntStateOf(0) }
@@ -168,8 +181,8 @@ fun HomeScreen(
     val config by store.config.collectAsStateWithLifecycle(null)
 
     val media by remember { NowPlayingRepository.nowPlaying(context.applicationContext) }.collectAsStateWithLifecycle(null)
-    val weather by remember(config?.weatherCity, config?.tempUnit) {
-        config?.let { WeatherRepository.weather(it.weatherCity, it.tempUnit) } ?: emptyFlow()
+    val weather by remember(config?.weather, config?.weatherCity, config?.tempUnit) {
+        config?.takeIf { it.weather }?.let { WeatherRepository.weather(it.weatherCity, it.tempUnit) } ?: flowOf(null)
     }.collectAsStateWithLifecycle(null)
 
     var seed by remember { mutableStateOf<Int?>(null) }
@@ -195,7 +208,7 @@ fun HomeScreen(
         // Wait for the saved settings, or the first clip ignores the chosen scenery.
         config?.let { cfg ->
         AerialBackground(
-            config = cfg,
+            config = remember(cfg) { cfg.forGuests() },
             sun = weather?.sun.orEmpty(),
             onSeed = { seed = it },
             onClip = { clip = it },
@@ -209,7 +222,7 @@ fun HomeScreen(
                 val a = apps
                 val c = config
                 if (a != null && c != null) CompositionLocalProvider(LocalFrost provides frost.takeIf { c.glass != Glass.Tinted }, LocalReveal provides c.reveal, LocalPanelAlpha provides c.panelOpacity / 100f, LocalRoundness provides c.roundness / 100f) {
-                    HomeContent(a, c, store, homeTick, revealTick, clipMenuTick, inputsTick, clip, media, weather, onStartScreensaver, onPictureOff)
+                    HomeContent(a, c, store, homeTick, revealTick, clipMenuTick, inputsTick, clip, media, weather, onStartScreensaver, onPictureOff, kidsApp, onKidsApp)
                 }
             }
         }
@@ -236,7 +249,8 @@ fun HomeScreen(
 @Composable
 private fun HomeContent(
     apps: List<AppEntry>,
-    config: LauncherConfig,
+    /** As saved, for Settings; the home screen itself shows [forGuests]. */
+    stored: LauncherConfig,
     store: ConfigStore,
     homeTick: Int,
     revealTick: Int,
@@ -249,7 +263,10 @@ private fun HomeContent(
     weather: Weather?,
     onStartScreensaver: () -> Unit,
     onPictureOff: () -> Unit,
+    kidsApp: String?,
+    onKidsApp: () -> Unit,
 ) {
+    val config = remember(stored) { stored.forGuests() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberScrollState()
@@ -283,8 +300,8 @@ private fun HomeContent(
     val railFocus = remember { RailFocus() }
     /** Where focus goes back to when the open panel closes. */
     var returnFocus by remember { mutableStateOf<FocusRequester?>(null) }
-    LaunchedEffect(settingsOpen, inputsOpen, notificationsOpen, clipOpen) {
-        if (!settingsOpen && !inputsOpen && !notificationsOpen && !clipOpen) {
+    LaunchedEffect(settingsOpen, inputsOpen, notificationsOpen, clipOpen, weatherOpen) {
+        if (!settingsOpen && !inputsOpen && !notificationsOpen && !clipOpen && !weatherOpen) {
             returnFocus?.let {
                 withFrameNanos { }
                 runCatching { it.requestFocus() }
@@ -295,7 +312,10 @@ private fun HomeContent(
 
     val app = context.applicationContext
     val inputs by remember { InputsRepository.inputs(app) }.collectAsStateWithLifecycle(emptyList())
-    val notifications by NotificationsRepository.items.collectAsStateWithLifecycle()
+    val allNotifications by NotificationsRepository.items.collectAsStateWithLifecycle()
+    val notifications = remember(allNotifications, config.mutedNotifications, config.guestMode) {
+        if (config.guestMode) emptyList() else allNotifications.filter { it.muteKey !in config.mutedNotifications }
+    }
     /** Set when the focused tile disappears (hidden/unpinned), so focus lands on the dock, not anywhere. */
     var refocusDock by remember { mutableStateOf(false) }
 
@@ -322,12 +342,19 @@ private fun HomeContent(
     var renaming by remember { mutableStateOf<AppEntry?>(null) }
     // Checked each time the home screen comes back, e.g. after a system update.
     var isHome by remember { mutableStateOf(true) }
+    var resumes by remember { mutableIntStateOf(0) }
+    /** Network debugging still on after "Set up without a computer". */
+    var debuggingOn by remember { mutableStateOf(false) }
+    LaunchedEffect(config.debuggingReminder, resumes) {
+        if (config.debuggingReminder) debuggingOn = SelfAdb.debuggingOn()
+    }
     var awaySince by remember { mutableStateOf(0L) }
     // A crash last time: offer to report it (not in kids mode, it's for whoever looks after the TV).
     var crash by remember { mutableStateOf<Crash?>(null) }
     LaunchedEffect(Unit) { crash = withContext(Dispatchers.IO) { CrashLog.pending(app) } }
     LifecycleResumeEffect(Unit) {
         // A package-manager call, on every return to the home screen: off the main thread.
+        resumes++
         scope.launch { isHome = withContext(Dispatchers.IO) { isDefaultHome(context) } }
         // Kids mode: the time away in an app counts toward today's total.
         if (awaySince > 0) {
@@ -398,12 +425,25 @@ private fun HomeContent(
         val from = tileBounds[app.pkg]
         if (config.launchAnimation != LaunchAnimation.Off && from != null) opening = app to from
         else AppRepository.launchIntent(context, app.pkg)?.let { context.startSafely(it) }
-        update {
+        // What guests open isn't yours.
+        if (!config.guestMode) update {
             it.copy(
                 launches = it.launches + (app.pkg to (it.launches[app.pkg] ?: 0) + 1),
                 recent = (listOf(app.pkg) + it.recent - app.pkg).take(COLUMNS * 2),
             )
         }
+    }
+
+    val currentLaunch by rememberUpdatedState(launch)
+    val currentHome by rememberUpdatedState(home)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(kidsApp) {
+        val pkg = kidsApp ?: return@LaunchedEffect
+        // In front first, so the time in the app before this one is counted and saved.
+        lifecycle.withResumed { }
+        delay(300)
+        if (config.kidsMode) (currentHome.dock + currentHome.grid).firstOrNull { it.pkg == pkg }?.let { currentLaunch(it) }
+        onKidsApp()
     }
 
     /** Moves [pkg] within its list; computed from the latest stored config so fast presses don't race. */
@@ -549,7 +589,7 @@ private fun HomeContent(
                 onSearch = if (config.barShowsSearch) guarded { searchOpen = true } else null,
                 order = (config.topBarOrder + TopTile.entries).distinct(),
                 status = StatusIcons(config.statusNetwork, config.statusBluetooth, config.statusStorage, config.statusVpn, config.statusSpeed),
-                onWeather = if (config.weatherDetails != WeatherDetails.Off) { { weatherOpen = true } } else null,
+                onWeather = if (config.weatherDetails != WeatherDetails.Off) { { returnFocus = railFocus.weather; weatherOpen = true } } else null,
                 railFocus = railFocus,
                 style = config.topBarStyle,
             )
@@ -564,8 +604,12 @@ private fun HomeContent(
         if (config.homeWarning && !isHome) key("not-home") {
             HomeNotice(onHide = { update { it.copy(homeWarning = false) } }, onFix = guarded { selfAdbOpen = true }, modifier = Modifier.padding(top = DOCK_GAP))
         }
+        if (config.debuggingReminder && debuggingOn && !config.kidsMode) key("debugging") {
+            DebuggingNotice(onHide = { update { it.copy(debuggingReminder = false) } }, modifier = Modifier.padding(top = DOCK_GAP))
+        }
         val shown = if (config.kidsMode) listOf(HomeSection.Dock, HomeSection.Apps) else config.sectionsAt(hour)
-        shown.forEachIndexed { index, section -> when (section) {
+        // Keyed, so a section coming or going above the focused one doesn't rebuild it and lose focus.
+        shown.forEachIndexed { index, section -> key(section) { when (section) {
         HomeSection.Dock -> key("dock") {
             val shelfApp = home.dock.firstOrNull { it.pkg == shelfPkg } ?: home.dock.firstOrNull()
             if (config.topShelf && !config.kidsMode && shelfApp != null) TopShelf(
@@ -644,11 +688,13 @@ private fun HomeContent(
                     }
                 },
                 onPictureOff = onPictureOff,
-                tiles = (config.quickOrder + QuickTileKind.entries).distinct() - config.quickHidden,
+                guestMode = config.guestMode,
+                onToggleGuest = { update { it.toggleGuestMode() } },
+                tiles = config.quickTiles,
                 modifier = Modifier.reveal(index + 1, revealTick),
             )
         }
-        } }
+        } } }
     }
 
     }
@@ -713,10 +759,31 @@ private fun HomeContent(
     }
     pinFor?.let { action ->
         var wrong by remember { mutableStateOf(false) }
+        var wait by remember { mutableIntStateOf(config.pinWaitMinutes(System.currentTimeMillis())) }
         RenameDialog(
             "Enter the PIN", current = "", resetLabel = null, password = true,
-            note = if (wrong) "That's not the PIN" else "Kids mode is on",
-            onSave = { pin -> if (pin == config.kidsPin) { pinFor = null; action() } else wrong = true },
+            note = when {
+                wait > 0 -> "Too many wrong PINs. Try again in $wait min"
+                wrong -> "That's not the PIN"
+                else -> "Kids mode is on"
+            },
+            onSave = { pin ->
+                val now = System.currentTimeMillis()
+                wait = config.pinWaitMinutes(now)
+                when {
+                    wait > 0 -> Unit
+                    pin == config.kidsPin -> {
+                        update { it.copy(kidsWrongPins = 0) }
+                        pinFor = null
+                        action()
+                    }
+                    else -> {
+                        wrong = true
+                        wait = config.wrongPin(now).pinWaitMinutes(now)
+                        update { it.wrongPin(now) }
+                    }
+                }
+            },
             onDismiss = { pinFor = null },
         )
     }
@@ -737,9 +804,9 @@ private fun HomeContent(
             onDismiss = { renaming = null },
         )
     }
-    if (settingsOpen) SettingsPanel(config, onDismiss = { settingsOpen = false })
+    if (settingsOpen) SettingsPanel(stored, onDismiss = { settingsOpen = false })
     // Kids mode keeps the setup out of reach; it's for whoever set the TV up.
-    if (!config.setupDone && !config.kidsMode) SetupWizard(config, { change -> update(change) }, onDone = { update { it.copy(setupDone = true) } })
+    if (!config.setupDone && !config.kidsMode) SetupWizard(stored, { change -> update(change) }, onDone = { update { it.copy(setupDone = true) } })
     // From the "not your Home app" notice: switching off the stock home screen is what fixes that.
     if (selfAdbOpen) SelfAdbPanel(onDismiss = { selfAdbOpen = false }, switchOffStock = true)
     if (searchOpen) SearchPanel(
@@ -747,6 +814,7 @@ private fun HomeContent(
         apps = if (config.kidsMode) home.dock + home.grid else named.filter { a -> config.folders.none { a.pkg in it.apps } } + config.folders.map { it.entry(app) },
         inputs = if (config.kidsMode) emptyList() else inputs,
         liveTv = config.liveTv && !config.kidsMode,
+        watching = !config.guestMode && !config.kidsMode,
         onApp = { launch(it) },
         onDismiss = { searchOpen = false },
     )
@@ -789,6 +857,13 @@ private fun HomeContent(
         NotificationsPanel(
             notifications,
             hasAccess = remember { NowPlayingRepository.hasAccess(context) },
+            guest = config.guestMode,
+            muted = config.mutedNotifications,
+            onMute = { n ->
+                val name = listOfNotNull(n.app, n.channel).joinToString(" · ")
+                update { it.copy(mutedNotifications = it.mutedNotifications + (n.muteKey to name)) }
+            },
+            onUnmute = { key -> update { it.copy(mutedNotifications = it.mutedNotifications - key) } },
             onDismiss = { notificationsOpen = false },
         )
     }

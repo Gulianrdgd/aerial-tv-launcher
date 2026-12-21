@@ -53,7 +53,7 @@ class FakeMediaReceiver : BroadcastReceiver() {
             }
             // Setup without a computer, as the Settings page runs it: -a adb-setup [--ez stock true] switches off the stock home screen too.
             "adb-setup" -> Thread {
-                runBlocking { nl.julian.aerial.data.SelfAdb.setUp(context, switchOffStock = intent.getBooleanExtra("stock", false)) }
+                runBlocking { nl.julian.aerial.data.SelfAdb.setUp(context, switchOffStock = intent.getBooleanExtra("stock", false), remoteButtons = intent.getBooleanExtra("remote", false)) }
                     .onSuccess { steps -> steps.forEach { android.util.Log.i("AerialAdb", "${if (it.ok) "OK" else "FAILED"} ${it.name} ${it.note.orEmpty()}") } }
                     .onFailure { android.util.Log.w("AerialAdb", "setup failed: ${it.message}") }
             }.start()

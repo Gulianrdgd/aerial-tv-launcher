@@ -5,6 +5,8 @@ import android.os.Build
 import io.github.muntashirakon.adb.AbsAdbConnectionManager
 import java.io.File
 import java.net.ConnectException
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.PrivateKey
@@ -16,6 +18,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import nl.julian.aerial.media.LauncherListenerService
+import nl.julian.aerial.remote.RemoteButtonsService
 
 /** One step of the setup and how it went; [note] says why when it didn't. */
 data class SetupStep(val name: String, val ok: Boolean, val note: String? = null)
@@ -34,8 +37,13 @@ object SelfAdb {
     /** Stock home screens that keep taking Home back, by package. */
     private val STOCK_LAUNCHERS = listOf("com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx")
 
+    /** Whether the TV still accepts debugging over the network. */
+    suspend fun debuggingOn(): Boolean = withContext(Dispatchers.IO) {
+        runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1", PORT), 500) } }.isSuccess
+    }
+
     /** Connects, runs the setup, disconnects. Takes as long as it takes someone to press Allow (up to 2 minutes). */
-    suspend fun setUp(context: Context, switchOffStock: Boolean): Result<List<SetupStep>> = withContext(Dispatchers.IO) {
+    suspend fun setUp(context: Context, switchOffStock: Boolean, remoteButtons: Boolean): Result<List<SetupStep>> = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         runCatching {
             val manager = manager(app)
@@ -65,6 +73,15 @@ object SelfAdb {
                     val granted = shell("cmd notification allow_listener $listener")
                     add(SetupStep("Now Playing & notifications", granted.isEmpty(), granted.ifEmpty { null }))
 
+                    if (remoteButtons) {
+                        val service = "${app.packageName}/${RemoteButtonsService::class.java.name}"
+                        val on = shell("settings get secure enabled_accessibility_services")
+                        shell("settings put secure enabled_accessibility_services '${withService(on, service)}'")
+                        val out = shell("settings put secure accessibility_enabled 1")
+                        val ok = RemoteButtonsService.isEnabled(app)
+                        add(SetupStep("Remote buttons", ok, out.takeIf { !ok && it.isNotEmpty() }))
+                    }
+
                     if (switchOffStock) {
                         val installed = shell("pm list packages -e").lines().map { it.removePrefix("package:").trim() }.toSet()
                         STOCK_LAUNCHERS.filter { it in installed }.forEach { pkg ->
@@ -84,6 +101,10 @@ object SelfAdb {
             }
         }
     }
+
+    /** [enabled] (the setting's value, "null" when it was never set) with [service] added; other services stay on. */
+    internal fun withService(enabled: String, service: String): String =
+        (enabled.split(':').filter { it.isNotBlank() && it != "null" } + service).distinct().joinToString(":")
 
     private fun manager(context: Context): AbsAdbConnectionManager {
         val (private, public) = keys(context)

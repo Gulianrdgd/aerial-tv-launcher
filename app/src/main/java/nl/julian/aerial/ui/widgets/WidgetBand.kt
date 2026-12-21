@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import nl.julian.aerial.ui.Text
+import nl.julian.aerial.ui.tr
 import kotlinx.coroutines.delay
 import nl.julian.aerial.data.ClockFormat
 import nl.julian.aerial.data.NowPlaying
@@ -140,7 +141,7 @@ fun WidgetBand(
     if (style == TopBarStyle.Editorial) {
         EditorialBar(
             clockFormat, clockFace, if (showMusic) media else null, clip.takeIf { showAerial }, weather.takeIf { showWeather },
-            onWeather, status, modifier,
+            onWeather, railFocus.weather, status, modifier,
         ) {
             ControlRail(notificationCount, onSearch, onOpenInputs, onOpenNotifications, onOpenSettings, railFocus, stacked = compactButtons, onPanel = true)
         }
@@ -174,7 +175,7 @@ fun WidgetBand(
                 }
                 TopTile.Weather -> weather?.takeIf { showWeather }?.let {
                     val size = if (middle) Modifier.width(weatherWidth) else Modifier.weight(1f)
-                    WeatherTile(it, INNER, Modifier.fillMaxHeight().then(size), compact, wide = !middle, onClick = onWeather)
+                    WeatherTile(it, INNER, Modifier.fillMaxHeight().then(size).focusRequester(railFocus.weather), compact, wide = !middle, onClick = onWeather)
                 }
                 TopTile.Buttons -> ControlRail(
                     notificationCount, onSearch, onOpenInputs, onOpenNotifications, onOpenSettings, railFocus, stacked = compactButtons,
@@ -254,7 +255,7 @@ private fun StatusRow(show: StatusIcons) {
     val bars by remember { wifiBarsFlow(app) }.collectAsStateWithLifecycle(null)
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     val icon: @Composable (Int, String, Color) -> Unit = { res, label, color ->
-        Icon(painterResource(res), contentDescription = label, tint = color, modifier = Modifier.size(16.dp))
+        Icon(painterResource(res), contentDescription = tr(label), tint = color, modifier = Modifier.size(16.dp))
     }
     if (show.network) when (net) {
         NetKind.Ethernet -> icon(Symbols.Ethernet, "Ethernet", tint)
@@ -372,7 +373,8 @@ private fun ControlRail(
         }
     } else {
         Row(container, verticalAlignment = Alignment.CenterVertically) {
-            segments(Modifier.width(68.dp).fillMaxHeight())
+            // Wider where a label needs it: "Instellingen", "Configurações".
+            segments(Modifier.widthIn(min = 68.dp).fillMaxHeight())
         }
     }
 }
@@ -390,6 +392,7 @@ class RailFocus(
     val inputs: FocusRequester = FocusRequester(),
     val notifications: FocusRequester = FocusRequester(),
     val settings: FocusRequester = FocusRequester(),
+    val weather: FocusRequester = FocusRequester(),
 )
 
 @Composable
@@ -411,13 +414,13 @@ private fun RailSegment(
         focusedScale = 1.04f,
     ) {
         Column(
-            Modifier.align(Alignment.Center),
+            Modifier.align(Alignment.Center).padding(horizontal = if (iconOnly) 0.dp else 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box {
                 Icon(
-                    painterResource(icon), contentDescription = if (iconOnly) label else null,
+                    painterResource(icon), contentDescription = if (iconOnly) tr(label) else null,
                     modifier = Modifier.size(if (iconOnly) 22.dp else 26.dp),
                 )
                 // Stacked segments are only about as tall as the icon, and clip:
@@ -483,6 +486,7 @@ private fun EditorialBar(
     clip: Aerial?,
     weather: Weather?,
     onWeather: (() -> Unit)?,
+    weatherFocus: FocusRequester,
     status: StatusIcons,
     modifier: Modifier,
     buttons: @Composable () -> Unit,
@@ -528,6 +532,7 @@ private fun EditorialBar(
                     if (onWeather != null) FocusSurface(
                         onClick = onWeather, shape = CircleShape, container = Color.Transparent,
                         style = FocusStyle.Ring, focusedScale = 1.04f,
+                        modifier = Modifier.focusRequester(weatherFocus),
                     ) { Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) { content() } }
                     else content()
                 }

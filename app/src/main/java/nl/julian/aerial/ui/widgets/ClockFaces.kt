@@ -1,5 +1,11 @@
 package nl.julian.aerial.ui.widgets
 
+import nl.julian.aerial.ui.timeInDutch
+import nl.julian.aerial.ui.timeInFrench
+import nl.julian.aerial.ui.timeInGerman
+import nl.julian.aerial.ui.timeInItalian
+import nl.julian.aerial.ui.timeInPortuguese
+import nl.julian.aerial.ui.timeInSpanish
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -39,9 +45,16 @@ fun AnalogClock(now: Date, size: Dp, hand: Color, accent: Color, ticks: Color) {
 /** The time in words, to the nearest five minutes: "ten past seven", "quarter to eight", "seven o'clock". */
 fun timeInWords(now: Date): String {
     val cal = Calendar.getInstance().apply { time = now }
-    // Dutch counts toward the half hour ("half acht" is 7:30), so it has its own rules.
-    if (java.util.Locale.getDefault().language == "nl") {
-        return nl.julian.aerial.ui.timeInDutch(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+    // Every language has its own rules: Dutch and German count toward the half hour ("half acht" is 7:30).
+    val hour24 = cal.get(Calendar.HOUR_OF_DAY)
+    val minute = cal.get(Calendar.MINUTE)
+    when (java.util.Locale.getDefault().language) {
+        "nl" -> return timeInDutch(hour24, minute)
+        "de" -> return timeInGerman(hour24, minute)
+        "fr" -> return timeInFrench(hour24, minute)
+        "es" -> return timeInSpanish(hour24, minute)
+        "it" -> return timeInItalian(hour24, minute)
+        "pt" -> return timeInPortuguese(hour24, minute)
     }
     val rounded = (cal.get(Calendar.MINUTE) + 2) / 5 * 5
     var hour = cal.get(Calendar.HOUR)

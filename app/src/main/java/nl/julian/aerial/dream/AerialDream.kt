@@ -24,7 +24,8 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import nl.julian.aerial.data.forGuests
 import nl.julian.aerial.data.ConfigStore
 import nl.julian.aerial.data.NowPlayingRepository
 import nl.julian.aerial.data.WeatherRepository
@@ -86,13 +87,13 @@ private fun DreamScreen() {
     val context = LocalContext.current.applicationContext
     val config by remember { ConfigStore.get(context).config }.collectAsStateWithLifecycle(null)
     val media by remember { NowPlayingRepository.nowPlaying(context) }.collectAsStateWithLifecycle(null)
-    val weather by remember(config?.weatherCity, config?.tempUnit) {
-        config?.let { WeatherRepository.weather(it.weatherCity, it.tempUnit) } ?: emptyFlow()
+    val weather by remember(config?.weather, config?.weatherCity, config?.tempUnit) {
+        config?.takeIf { it.weather }?.let { WeatherRepository.weather(it.weatherCity, it.tempUnit) } ?: flowOf(null)
     }.collectAsStateWithLifecycle(null)
     var seed by remember { mutableStateOf<Int?>(null) }
     var clip by remember { mutableStateOf<Aerial?>(null) }
 
-    val cfg = config ?: return
+    val cfg = config?.forGuests() ?: return
     LaunchedEffect(cfg.language) { Translations.load(context, cfg.language) }
     Box(Modifier.fillMaxSize()) {
         AerialBackground(

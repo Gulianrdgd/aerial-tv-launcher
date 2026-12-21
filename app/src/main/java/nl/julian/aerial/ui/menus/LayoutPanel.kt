@@ -91,11 +91,12 @@ fun LayoutPanel(config: LauncherConfig, update: ((LauncherConfig) -> LauncherCon
             modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp),
         )
         (config.quickOrder + QuickTileKind.entries).distinct().forEach { kind ->
-            val off = kind in config.quickHidden
+            val guest = kind == QuickTileKind.Guest
+            val off = if (guest) !config.guestTile else kind in config.quickHidden
             MenuRow(
                 if (off) Symbols.Hide else Symbols.Show, kind.label,
                 value = if (off) "Hidden · select to show" else "Shown · select to hide",
-                onClick = { update { it.copy(quickHidden = if (kind in it.quickHidden) it.quickHidden - kind else it.quickHidden + kind) } },
+                onClick = { update { if (guest) it.copy(guestTile = !it.guestTile) else it.copy(quickHidden = if (kind in it.quickHidden) it.quickHidden - kind else it.quickHidden + kind) } },
                 onLongClick = {
                     update {
                         val list = (it.quickOrder + QuickTileKind.entries).distinct().toMutableList()

@@ -18,11 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ListItem
@@ -36,39 +32,65 @@ import nl.julian.aerial.theme.Symbols
 
 /**
  * Notifications in the side panel. Select one to open it; hold OK to
- * dismiss it. "Clear all" sits on top.
+ * dismiss it or mute its kind. "Clear all" sits on top, muted ones at the end.
  */
 @Composable
-fun NotificationsPanel(items: List<TvNotification>, hasAccess: Boolean, onDismiss: () -> Unit) {
+fun NotificationsPanel(
+    items: List<TvNotification>,
+    hasAccess: Boolean,
+    /** Guest mode: say so, and don't list what's muted. */
+    guest: Boolean,
+    muted: Map<String, String>,
+    onMute: (TvNotification) -> Unit,
+    onUnmute: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val first = remember { FocusRequester() }
     val cs = MaterialTheme.colorScheme
-    // Holding OK keeps sending key repeats. After a hold dismisses one
-    // notification, focus moves to the next while OK is still down; without
-    // this lock the repeats would dismiss that one too.
-    var holdLock by remember { mutableStateOf(false) }
-    val lockKeys = Modifier.onPreviewKeyEvent { e ->
-        val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
-        if (!ok || !holdLock) return@onPreviewKeyEvent false
-        if (e.type == KeyEventType.KeyUp) holdLock = false
-        true
-    }
     // When a dismissed notification takes the focused row with it, put focus
     // back on the top row, so the panel always has something focused.
     var shown by remember { mutableIntStateOf(items.size) }
-    LaunchedEffect(items.size) {
-        if (items.size < shown) runCatching { first.requestFocus() }
+    var mutedShown by remember { mutableIntStateOf(muted.size) }
+    /** The notification whose choices are open, and the row Back returns to. */
+    var chosen by remember { mutableStateOf<TvNotification?>(null) }
+    var returnTo by remember { mutableStateOf<String?>(null) }
+    val returnRow = remember { FocusRequester() }
+    LaunchedEffect(items.size, muted.size) {
+        if (items.size < shown || muted.size < mutedShown) runCatching { first.requestFocus() }
         shown = items.size
+        mutedShown = muted.size
     }
-    SidePanel("Notifications", onDismiss, initialFocus = first) {
+    chosen?.let { n ->
+        val dismiss = remember { FocusRequester() }
+        SidePanel(n.title, onDismiss = { returnTo = n.key; chosen = null }, initialFocus = dismiss) {
+            MenuRow(Symbols.Close, "Dismiss", focusRequester = dismiss, onClick = {
+                returnTo = null
+                chosen = null
+                NotificationsRepository.dismiss(n)
+            })
+            MenuRow(
+                Symbols.Hide, "Don't show these again",
+                value = listOfNotNull(n.app, n.channel).joinToString(" · "),
+                onClick = {
+                    returnTo = null
+                    chosen = null
+                    onMute(n)
+                },
+            )
+        }
+        return
+    }
+    SidePanel("Alerts", onDismiss, initialFocus = if (items.any { it.key == returnTo }) returnRow else first) {
         if (items.isEmpty()) {
             Text(
-                if (hasAccess) "You're all caught up." else "Notification access is off. Grant it with adb (see README).",
+                if (guest) "Guest mode is on, so your notifications stay hidden." else if (hasAccess) "You're all caught up." else "Notification access is off. Turn it on in Settings > System > Set up without a computer, or with adb (see README).",
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp),
             )
             MenuRow(Symbols.Close, "Close", focusRequester = first, onClick = onDismiss)
+            if (!guest) MutedRows(muted, onUnmute)
             return@SidePanel
         }
         MenuRow(Symbols.ClearAll, "Clear all", focusRequester = first, onClick = {
@@ -83,13 +105,8 @@ fun NotificationsPanel(items: List<TvNotification>, hasAccess: Boolean, onDismis
                     onDismiss()
                     NotificationsRepository.open(context, n)
                 },
-                onLongClick = {
-                    if (!holdLock) {
-                        holdLock = true
-                        NotificationsRepository.dismiss(n)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().then(lockKeys),
+                onLongClick = { chosen = n },
+                modifier = Modifier.fillMaxWidth().then(if (n.key == returnTo) Modifier.focusRequester(returnRow) else Modifier),
                 overlineContent = {
                     Text(
                         "${n.app} · ${DateUtils.getRelativeTimeSpanString(n.postTime, now, DateUtils.MINUTE_IN_MILLIS)}",
@@ -111,5 +128,14 @@ fun NotificationsPanel(items: List<TvNotification>, hasAccess: Boolean, onDismis
                 scale = ListItemDefaults.scale(focusedScale = 1.03f),
             )
         }
+        MutedRows(muted, onUnmute)
+    }
+}
+
+/** The kinds of notifications that are muted; select one to show them again. */
+@Composable
+private fun MutedRows(muted: Map<String, String>, onUnmute: (String) -> Unit) {
+    muted.forEach { (key, name) ->
+        MenuRow(Symbols.Hide, name, value = "Muted · select to show again", onClick = { onUnmute(key) })
     }
 }

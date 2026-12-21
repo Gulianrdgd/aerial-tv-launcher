@@ -65,6 +65,24 @@ fun HomeNotice(onHide: () -> Unit, onFix: () -> Unit, modifier: Modifier = Modif
     }
 }
 
+/** Shown above the dock while the network debugging that "Set up without a computer" needed is still on. */
+@Composable
+fun DebuggingNotice(onHide: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    SectionPanel(modifier, title = "Network debugging is still on") {
+        Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Aerial's setup is done and doesn't need it any more. While it's on, devices on your network can ask to control the TV. Turn it off in Developer options.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DialogButton("Open settings", primary = true) { context.startSafely(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+                DialogButton("Don't show again", primary = false, onClick = onHide)
+            }
+        }
+    }
+}
+
 /**
  * Shown above the dock after Aerial crashed: what the report says, and a
  * code that opens it as a GitHub issue on a phone. Nothing is sent from the TV.
@@ -77,7 +95,7 @@ fun CrashNotice(crash: Crash, onDismiss: () -> Unit, modifier: Modifier = Modifi
     SectionPanel(modifier, title = "Aerial stopped unexpectedly last time") {
         Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Image(
-                qr, contentDescription = "QR code for the report",
+                qr, contentDescription = tr("QR code for the report"),
                 modifier = Modifier.size(180.dp).background(Color.White, RoundedCornerShape(16.dp)).padding(12.dp),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {

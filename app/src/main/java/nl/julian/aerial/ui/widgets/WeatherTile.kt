@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import nl.julian.aerial.ui.Text
+import nl.julian.aerial.ui.tr
 import nl.julian.aerial.data.Sky
 import nl.julian.aerial.data.Weather
 import nl.julian.aerial.theme.EyebrowStyle
@@ -117,7 +118,8 @@ private val RainBlue = Color(0xFF9CCBFF)
 @Composable
 private fun RainBars(rain: List<Float>, width: Dp = 72.dp) {
     val dry = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-    Canvas(Modifier.width(width).height(16.dp).semantics { contentDescription = "Rain over the next 2 hours" }) {
+    val label = tr("Rain over the next 2 hours")
+    Canvas(Modifier.width(width).height(16.dp).semantics { contentDescription = label }) {
         val n = rain.size.coerceAtLeast(1)
         val gap = 3.dp.toPx()
         val w = (size.width - gap * (n - 1)) / n

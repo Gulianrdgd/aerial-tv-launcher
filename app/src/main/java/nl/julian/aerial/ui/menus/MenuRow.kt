@@ -83,7 +83,7 @@ fun MenuRow(
                 value?.let {
                     Text(
                         it, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.8f),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

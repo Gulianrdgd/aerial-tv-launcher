@@ -24,7 +24,7 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** The forecast behind the weather tile: the next hours, the next days, or both. Display only; Back closes it. */
+/** The forecast behind the weather tile: the next hours, the next days, or both. Display only: Up and Down scroll, Back closes it. */
 @Composable
 fun WeatherPanel(weather: Weather, details: WeatherDetails, onDismiss: () -> Unit) {
     val cs = MaterialTheme.colorScheme

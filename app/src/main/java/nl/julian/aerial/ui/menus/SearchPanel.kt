@@ -52,6 +52,8 @@ fun SearchPanel(
     apps: List<AppEntry>,
     inputs: List<TvInput>,
     liveTv: Boolean,
+    /** Search Continue Watching too (not for guests or kids). */
+    watching: Boolean,
     onApp: (AppEntry) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -61,7 +63,7 @@ fun SearchPanel(
     val field = remember { FocusRequester() }
     var query by remember { mutableStateOf("") }
     var focused by remember { mutableStateOf(false) }
-    val shows by remember { if (WatchNextRepository.hasAccess(app)) WatchNextRepository.items(app) else emptyFlow() }
+    val shows by remember(watching) { if (watching && WatchNextRepository.hasAccess(app)) WatchNextRepository.items(app) else emptyFlow() }
         .collectAsStateWithLifecycle(emptyList())
     val channels by remember(liveTv) { if (liveTv) LiveTvRepository.channels(app) else emptyFlow() }
         .collectAsStateWithLifecycle(emptyList())

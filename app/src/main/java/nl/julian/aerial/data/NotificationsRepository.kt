@@ -25,6 +25,10 @@ data class TvNotification(
     val title: String,
     val text: String?,
     val postTime: Long,
+    /** What muting hides: this kind of notification (its channel), not everything from the app. */
+    val muteKey: String,
+    /** The channel's name, as in Android's own settings. */
+    val channel: String?,
     val icon: ImageBitmap?,
     internal val contentIntent: PendingIntent?,
     internal val autoCancel: Boolean,
@@ -51,7 +55,8 @@ object NotificationsRepository {
         _items.value = emptyList()
     }
 
-    internal fun publish(context: Context, active: Array<StatusBarNotification>) {
+    internal fun publish(context: NotificationListenerService, active: Array<StatusBarNotification>) {
+        val ranking = runCatching { context.currentRanking }.getOrNull()
         _items.value = active.filter(::isMessage).sortedByDescending { it.postTime }.mapNotNull { sbn ->
             val extras = sbn.notification.extras
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
@@ -65,6 +70,9 @@ object NotificationsRepository {
                 title = title ?: appLabel(context, sbn.packageName),
                 text = text?.takeIf { it != title },
                 postTime = sbn.postTime,
+                muteKey = "${sbn.packageName}/${sbn.notification.channelId}",
+                channel = NotificationListenerService.Ranking()
+                    .takeIf { ranking?.getRanking(sbn.key, it) == true }?.channel?.name?.toString(),
                 icon = appIcon(context, sbn.packageName),
                 contentIntent = sbn.notification.contentIntent,
                 autoCancel = sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0,

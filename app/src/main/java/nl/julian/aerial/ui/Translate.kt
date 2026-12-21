@@ -144,3 +144,113 @@ fun timeInDutch(hour24: Int, minute: Int): String {
         else -> "vijf voor $name"
     }
 }
+
+/** The time in German words, to the nearest five minutes: "zehn nach sieben", "halb acht", "Viertel vor acht". */
+fun timeInGerman(hour24: Int, minute: Int): String {
+    val m = (minute + 2) / 5 * 5
+    val h = (hour24 + if (m >= 25) 1 else 0) % 12
+    val name = listOf("zwölf", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf")[h]
+    return when (m % 60) {
+        0 -> if (h == 1) "ein Uhr" else "$name Uhr"
+        5 -> "fünf nach $name"
+        10 -> "zehn nach $name"
+        15 -> "Viertel nach $name"
+        20 -> "zwanzig nach $name"
+        25 -> "fünf vor halb $name"
+        30 -> "halb $name"
+        35 -> "fünf nach halb $name"
+        40 -> "zwanzig vor $name"
+        45 -> "Viertel vor $name"
+        50 -> "zehn vor $name"
+        else -> "fünf vor $name"
+    }
+}
+
+/** The time in French words: "sept heures dix", "midi et demi", "huit heures moins le quart". */
+fun timeInFrench(hour24: Int, minute: Int): String {
+    val m = (minute + 2) / 5 * 5
+    val h = (hour24 + if (m >= 35) 1 else 0) % 24
+    val name = when (h) {
+        0 -> "minuit"
+        12 -> "midi"
+        else -> listOf("une heure", "deux heures", "trois heures", "quatre heures", "cinq heures", "six heures", "sept heures", "huit heures", "neuf heures", "dix heures", "onze heures")[h % 12 - 1]
+    }
+    return when (m % 60) {
+        0 -> name
+        5 -> "$name cinq"
+        10 -> "$name dix"
+        15 -> "$name et quart"
+        20 -> "$name vingt"
+        25 -> "$name vingt-cinq"
+        30 -> if (h % 12 == 0) "$name et demi" else "$name et demie"
+        35 -> "$name moins vingt-cinq"
+        40 -> "$name moins vingt"
+        45 -> "$name moins le quart"
+        50 -> "$name moins dix"
+        else -> "$name moins cinq"
+    }
+}
+
+/** The time in Spanish words: "las siete y diez", "las siete y media", "las ocho menos cuarto". */
+fun timeInSpanish(hour24: Int, minute: Int): String {
+    val m = (minute + 2) / 5 * 5
+    val h = (hour24 + if (m >= 35) 1 else 0) % 12
+    val name = listOf("las doce", "la una", "las dos", "las tres", "las cuatro", "las cinco", "las seis", "las siete", "las ocho", "las nueve", "las diez", "las once")[h]
+    return when (m % 60) {
+        0 -> "$name en punto"
+        5 -> "$name y cinco"
+        10 -> "$name y diez"
+        15 -> "$name y cuarto"
+        20 -> "$name y veinte"
+        25 -> "$name y veinticinco"
+        30 -> "$name y media"
+        35 -> "$name menos veinticinco"
+        40 -> "$name menos veinte"
+        45 -> "$name menos cuarto"
+        50 -> "$name menos diez"
+        else -> "$name menos cinco"
+    }
+}
+
+/** The time in Italian words: "le sette e dieci", "le sette e mezza", "le otto meno un quarto". */
+fun timeInItalian(hour24: Int, minute: Int): String {
+    val m = (minute + 2) / 5 * 5
+    val h = (hour24 + if (m >= 40) 1 else 0) % 12
+    val name = listOf("le dodici", "l'una", "le due", "le tre", "le quattro", "le cinque", "le sei", "le sette", "le otto", "le nove", "le dieci", "le undici")[h]
+    return when (m % 60) {
+        0 -> "$name in punto"
+        5 -> "$name e cinque"
+        10 -> "$name e dieci"
+        15 -> "$name e un quarto"
+        20 -> "$name e venti"
+        25 -> "$name e venticinque"
+        30 -> "$name e mezza"
+        35 -> "$name e trentacinque"
+        40 -> "$name meno venti"
+        45 -> "$name meno un quarto"
+        50 -> "$name meno dieci"
+        else -> "$name meno cinque"
+    }
+}
+
+/** The time in Brazilian Portuguese words: "sete e dez", "sete e meia", "quinze para as oito". */
+fun timeInPortuguese(hour24: Int, minute: Int): String {
+    val m = (minute + 2) / 5 * 5
+    val h = (hour24 + if (m >= 35) 1 else 0) % 12
+    val name = listOf("doze", "uma", "duas", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze")[h]
+    val before = if (h == 1) "para a $name" else "para as $name"
+    return when (m % 60) {
+        0 -> if (h == 1) "uma hora" else "$name horas"
+        5 -> "$name e cinco"
+        10 -> "$name e dez"
+        15 -> "$name e quinze"
+        20 -> "$name e vinte"
+        25 -> "$name e vinte e cinco"
+        30 -> "$name e meia"
+        35 -> "vinte e cinco $before"
+        40 -> "vinte $before"
+        45 -> "quinze $before"
+        50 -> "dez $before"
+        else -> "cinco $before"
+    }
+}

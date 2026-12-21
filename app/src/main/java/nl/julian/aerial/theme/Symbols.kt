@@ -81,6 +81,9 @@ object Symbols {
     val Notifications = R.drawable.ms_notifications
     val ClearAll = R.drawable.ms_clear_all
     val Close = R.drawable.ms_close
+    val TopBar = R.drawable.ms_toolbar
+    val Services = R.drawable.ms_hub
+    val Guest = R.drawable.ms_group
     val Tune = R.drawable.ms_tune
     val Screensaver = R.drawable.ms_nights_stay
     val Clock = R.drawable.ms_schedule

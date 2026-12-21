@@ -46,6 +46,8 @@ class MainActivity : ComponentActivity() {
     private val clipMenuTick = mutableIntStateOf(0)
     /** Bumped when the remote's Input button is sent here (see RemoteButtonsService). */
     private val inputsTick = mutableIntStateOf(0)
+    /** An app a shortcut or the start-up setting asked for in kids mode, until the home screen has dealt with it. */
+    private val kidsApp = mutableStateOf<String?>(null)
     private val pictureOff = mutableStateOf(false)
     /** The screensaver shortcut opened us: start in the screensaver instead of ending it. */
     private var screensaverOnResume = false
@@ -65,6 +67,7 @@ class MainActivity : ComponentActivity() {
         // Today's settings into the history (Settings > System > Earlier settings), once a day and per version.
         lifecycleScope.launch(Dispatchers.IO) { ConfigStore.get(applicationContext).snapshot() }
         if (intent.getBooleanExtra(EXTRA_OPEN_INPUTS, false)) inputsTick.intValue++
+        if (savedInstanceState == null) kidsApp.value = intent.getStringExtra(EXTRA_KIDS_APP)
         // The aerial SurfaceView sits behind the window; an opaque window
         // background would cover it.
         window.setBackgroundDrawable(null)
@@ -76,6 +79,8 @@ class MainActivity : ComponentActivity() {
                 homeTick.intValue, idle.value, clipMenuTick.intValue, inputsTick.intValue, pictureOff.value,
                 onStartScreensaver = { idle.value = true },
                 onPictureOff = { pictureOff.value = true },
+                kidsApp = kidsApp.value,
+                onKidsApp = { kidsApp.value = null },
             )
         }
 
@@ -220,6 +225,11 @@ class MainActivity : ComponentActivity() {
             inputsTick.intValue++
             return
         }
+        intent.getStringExtra(EXTRA_KIDS_APP)?.let {
+            idle.value = false
+            kidsApp.value = it
+            return
+        }
         if (intent.getBooleanExtra(EXTRA_SCREENSAVER, false)) {
             // Applied once we're resumed: resuming would otherwise end it straight away.
             screensaverOnResume = true
@@ -233,15 +243,25 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_INPUTS = "nl.julian.aerial.OPEN_INPUTS"
+        private const val EXTRA_KIDS_APP = "nl.julian.aerial.KIDS_APP"
         const val EXTRA_SCREENSAVER = "nl.julian.aerial.SCREENSAVER"
         private val DPAD_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
         )
 
+        /** Opens [pkg] through the home screen, which holds it to kids mode's apps, hours and daily time. */
+        fun openInKidsMode(context: Context, pkg: String): Intent =
+            Intent(context, MainActivity::class.java).putExtra(EXTRA_KIDS_APP, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
         /** Opens the app or input chosen under "When the TV turns on", if any. */
         suspend fun runStartup(context: Context) {
-            val target = ConfigStore.get(context).config.first().startup ?: return
+            val config = ConfigStore.get(context).config.first()
+            val target = config.startup ?: return
             val pkg = if (target.startsWith("app:")) target.removePrefix("app:") else target
+            if (config.kidsMode) {
+                runCatching { context.startActivity(openInKidsMode(context, pkg)) }
+                return
+            }
             AppRepository.launchIntent(context, pkg)?.let { runCatching { context.startActivity(it) } }
         }
     }

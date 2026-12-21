@@ -37,6 +37,8 @@ class RemoteButtonsService : AccessibilityService() {
     private var mode = RemoteButtons.Off
     @Volatile
     private var shortcuts: Map<RemoteKey, String> = emptyMap()
+    @Volatile
+    private var kidsMode = false
 
     private var sleepJob: Job? = null
 
@@ -56,6 +58,7 @@ class RemoteButtonsService : AccessibilityService() {
             store.config.collect {
                 mode = it.remoteButtons
                 shortcuts = it.shortcuts
+                kidsMode = it.kidsMode
             }
         }
         // The sleep timer lives here: only an accessibility service may put the TV to sleep.
@@ -105,6 +108,8 @@ class RemoteButtonsService : AccessibilityService() {
         when {
             action == "inputs" -> start(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_INPUTS, true))
             action == "screensaver" -> start(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_SCREENSAVER, true))
+            // The home screen decides: only the kids' apps, within their hours and time.
+            action.startsWith("app:") && kidsMode -> start(MainActivity.openInKidsMode(this, action.removePrefix("app:")))
             action.startsWith("app:") -> AppRepository.launchIntent(this, action.removePrefix("app:"))?.let(::start)
         }
     }
