@@ -1,17 +1,35 @@
 package nl.julian.aerial.ui
 
+import android.graphics.BitmapShader
+import android.graphics.ComposeShader
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.PorterDuff
+import android.graphics.Shader
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.dp
+import nl.julian.aerial.theme.FluidEasing
+import nl.julian.aerial.theme.Frost
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.util.lerp
-import androidx.compose.runtime.remember
 import nl.julian.aerial.theme.LocalSurfaces
 
 /**
@@ -31,27 +49,78 @@ fun AmbientBackdrop(modifier: Modifier = Modifier) {
     }
 }
 
+/** What the [Haze] follows on the home screen. */
+class HazeState(val scroll: ScrollState) {
+    /** Height in px of a Top Shelf with nothing on it: the aerial stays clear there. 0 = no shelf, or a full one. */
+    var emptyShelf by mutableIntStateOf(0)
+}
+
+/** Where the first row starts, with the page scrolled to the top: below the top bar. */
+private val ROWS_TOP = 213.dp
+/** The dark behind the rows builds up over this distance above them. */
+private val FADE_IN = 140.dp
+
 /**
- * Haze over the aerial while the home screen is up: a veil in the current
- * theme colour, so the video recedes behind the glass instead of competing
- * with it. Heavier at the bottom, where the dock and grid sit. The legibility
- * scrim (darker top and bottom bands, clear centre) is folded into the same
- * gradient: one full-screen blend per frame instead of two, which a TV's GPU
- * notices.
+ * Darkens the aerial so what's on it can be read: a light veil at the top, a
+ * soft shade behind the clock, and from just above the first row one deep
+ * fade that everything below sits on. It moves up with the page, so rows are
+ * always on the dark part. [depth] is how dark (Settings > Dimming behind rows).
+ *
+ * With [frost] the aerial also blurs out behind the rows. All of it is one
+ * gradient and the clock's shade: a TV's GPU notices every full-screen blend.
  */
 @Composable
-fun Haze(modifier: Modifier = Modifier) {
+fun Haze(state: HazeState, depth: Float, frost: Frost?, modifier: Modifier = Modifier) {
     val tint = LocalSurfaces.current.lowest
-    val stops = remember(tint) {
-        fun haze(t: Float) = tint.copy(alpha = if (t < 0.5f) lerp(0.08f, 0.14f, t / 0.5f) else lerp(0.14f, 0.30f, (t - 0.5f) / 0.5f))
-        fun scrim(t: Float) = Color.Black.copy(
-            alpha = when {
-                t < 0.25f -> 0.45f * (1f - t / 0.25f)
-                t < 0.70f -> 0f
-                else -> 0.55f * (t - 0.70f) / 0.30f
-            }
-        )
-        listOf(0f, 0.125f, 0.25f, 0.5f, 0.7f, 0.85f, 1f).map { it to scrim(it).compositeOver(haze(it)) }.toTypedArray()
+    val shelf = animateFloatAsState(state.emptyShelf.toFloat(), tween(500, easing = FluidEasing), label = "shelf")
+    Spacer(modifier.fillMaxSize().drawBehind {
+        val scrolled = state.scroll.value
+        val rows = ROWS_TOP.toPx() + shelf.value - scrolled
+        val start = rows - FADE_IN.toPx()
+
+        val frame = frost?.current
+        if (frame != null) {
+            val fade = frost.fade.value
+            if (fade < 1f) frost.previous?.let { drawBlurred(it, start, rows, 1f) }
+            drawBlurred(frame, start, rows, fade)
+        }
+        // The blur already calms the picture, so it needs a little less dark on top.
+        val deep = if (frame != null) depth + 0.10f else depth + 0.14f
+        fun alphaAt(y: Float): Float {
+            val top = 0.16f * (1f - y / (size.height * 0.35f)).coerceAtLeast(0f)
+            val t = ((y - start) / (rows - start)).coerceIn(0f, 1f)
+            val behindRows = deep * t * t * (3 - 2 * t)
+            val bottom = 0.45f * ((y - rows) / size.height).coerceIn(0f, 1f)
+            return 1f - (1f - 0.06f) * (1f - top) * (1f - behindRows) * (1f - bottom)
+        }
+        drawRect(Brush.verticalGradient(*Array(STOPS + 1) { i ->
+            val at = i / STOPS.toFloat()
+            at to tint.copy(alpha = alphaAt(at * size.height))
+        }))
+
+        // The clock and date are on the left; the rest of the top stays clear.
+        val center = Offset(190.dp.toPx(), 110.dp.toPx() - scrolled)
+        val radius = 170.dp.toPx()
+        if (center.y + radius > 0) scale(2.4f, 1f, pivot = center) {
+            drawCircle(
+                Brush.radialGradient(
+                    0f to tint.copy(alpha = 0.42f), 0.45f to tint.copy(alpha = 0.34f), 0.7f to tint.copy(alpha = 0.16f),
+                    0.88f to tint.copy(alpha = 0.04f), 1f to tint.copy(alpha = 0f), center = center, radius = radius,
+                ),
+                radius, center,
+            )
+        }
+    })
+}
+
+/** Points along the haze's gradient: enough to follow its curve. */
+private const val STOPS = 24
+
+/** The blurred frame across the screen, fading in from [start] to [end]. */
+private fun DrawScope.drawBlurred(image: ImageBitmap, start: Float, end: Float, alpha: Float) {
+    val picture = BitmapShader(image.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+        setLocalMatrix(Matrix().apply { setScale(size.width / image.width, size.height / image.height) })
     }
-    Box(modifier.fillMaxSize().background(Brush.verticalGradient(*stops)))
+    val mask = LinearGradient(0f, start, 0f, end, android.graphics.Color.TRANSPARENT, android.graphics.Color.WHITE, Shader.TileMode.CLAMP)
+    drawRect(ShaderBrush(ComposeShader(picture, mask, PorterDuff.Mode.DST_IN)), alpha = alpha)
 }

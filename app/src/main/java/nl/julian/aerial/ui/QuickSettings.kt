@@ -1,5 +1,7 @@
 package nl.julian.aerial.ui
 
+import nl.julian.aerial.theme.TILE_GAP
+import nl.julian.aerial.theme.Section
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +50,6 @@ import nl.julian.aerial.data.bluetoothOnFlow
 import nl.julian.aerial.data.networkFlow
 import nl.julian.aerial.theme.LocalSurfaces
 import nl.julian.aerial.theme.SECTION_TILE_RADIUS
-import nl.julian.aerial.theme.SectionPanel
 import nl.julian.aerial.theme.Symbols
 import nl.julian.aerial.ui.widgets.startSafely
 
@@ -142,13 +143,13 @@ fun QuickSettings(
         }
     }
 
-    SectionPanel(modifier, title = "Quick settings") {
+    Section(modifier, title = "Quick settings") {
         // Rows of four, so every label fits.
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(TILE_GAP)) {
             tiles.chunked(4).forEach { kinds ->
                 val first = remember { FocusRequester() }
                 val last = remember { FocusRequester() }
-                Row(Modifier.fillMaxWidth().focusGroup(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.fillMaxWidth().focusGroup(), horizontalArrangement = Arrangement.spacedBy(TILE_GAP)) {
                     kinds.forEachIndexed { i, kind -> tile(kind, Modifier.wrapFocus(i, kinds.size, first, last).weight(1f)) }
                     repeat(4 - kinds.size) { Spacer(Modifier.weight(1f)) }
                 }

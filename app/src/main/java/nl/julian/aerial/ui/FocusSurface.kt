@@ -12,6 +12,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import android.os.SystemClock
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
@@ -54,7 +60,6 @@ fun FocusSurface(
     container: Color = LocalSurfaces.current.high,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     style: FocusStyle = FocusStyle.Invert,
-    focusedShape: Shape = shape,
     focusedScale: Float = 1.06f,
     onLongClick: (() -> Unit)? = null,
     highlighted: Boolean = false,
@@ -72,7 +77,7 @@ fun FocusSurface(
         onClick = onClick,
         modifier = modifier.then(if (onLongClick != null) Modifier.okPressAndHold(onClick, onLongClick) else Modifier),
         interactionSource = interaction,
-        shape = ClickableSurfaceDefaults.shape(shape = shape, focusedShape = focusedShape),
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = container,
             contentColor = contentColor,
@@ -87,7 +92,7 @@ fun FocusSurface(
             // The ring sits a few dp outside the tile: on a white banner
             // (YouTube, Netflix) a ring on the edge itself disappears.
             focusedBorder = if (invert) Border.None
-            else Border(BorderStroke(3.dp, ringColor), inset = RING_GAP, shape = focusedShape),
+            else Border(BorderStroke(3.dp, ringColor), inset = RING_GAP, shape = RingShape(shape)),
         ),
         // No glow: a blurred shadow per focus change is costly on TV GPUs,
         // and the scale + ring/inversion already mark focus clearly.
@@ -135,6 +140,23 @@ fun Modifier.wrapFocus(
 
 /** Space between a focused tile and its ring. */
 private val RING_GAP = 4.dp
+
+/**
+ * The outline [RING_GAP] outside [tile]: its corners are that much rounder,
+ * so the ring keeps the same distance all the way around, whatever the
+ * tile's shape or the Corners setting.
+ */
+private data class RingShape(val tile: Shape) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        if (tile !is CornerBasedShape) return tile.createOutline(size, layoutDirection, density)
+        val gap = with(density) { RING_GAP.toPx() }
+        val inner = Size(size.width - 2 * gap, size.height - 2 * gap)
+        // A tile's corners never go past a half circle, however large the radius asked for.
+        fun around(corner: CornerSize) = CornerSize(corner.toPx(inner, density).coerceAtMost(inner.minDimension / 2) + gap)
+        return tile.copy(around(tile.topStart), around(tile.topEnd), around(tile.bottomEnd), around(tile.bottomStart))
+            .createOutline(size, layoutDirection, density)
+    }
+}
 
 /** Holding OK this long opens the long-press action instead of clicking. */
 private const val LONG_PRESS_MS = 500L

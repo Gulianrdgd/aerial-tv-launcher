@@ -56,6 +56,8 @@ fun AppTile(
     /** Tilt in degrees toward the direction focus arrived from; 0 = flat. */
     depth: Float = 0f,
     focusColor: FocusColor = FocusColor.White,
+    /** The app's name under the tile on focus, when it shows a banner; the rows around it need room for it. */
+    nameOnFocus: Boolean = false,
 ) {
     val showBanner = !tinted && app.banner != null
     // The app's colour takes a colour analysis of its banner: in the background,
@@ -76,10 +78,10 @@ fun AppTile(
         ring = ring,
         onClick = onLaunch,
         shape = RoundedCornerShape(radius),
-        // Expressive touch: corners open up slightly as the tile lifts.
-        focusedShape = RoundedCornerShape(radius + 6.dp),
+        focusedScale = TILE_SCALE,
         modifier = modifier
             .aspectRatio(16f / 9f)
+            .focusEffects(TILE_SCALE, label = app.label.takeIf { nameOnFocus && showBanner })
             .then(
                 if (depth == 0f) Modifier else Modifier
                     .onFocusChanged { state ->
@@ -98,7 +100,7 @@ fun AppTile(
         style = if (showBanner) FocusStyle.Ring else FocusStyle.Invert,
         onLongClick = onLongPress,
         highlighted = moving,
-    ) {
+    ) { focused ->
         if (showBanner) {
             Image(
                 bitmap = app.banner!!,
@@ -106,6 +108,7 @@ fun AppTile(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+            RestDim(focused)
         } else {
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp),
@@ -129,6 +132,9 @@ fun AppTile(
         }
     }
 }
+
+/** How much an app tile grows on focus. */
+private const val TILE_SCALE = 1.10f
 
 /** Keeps a grid row's columns aligned when the last row is short. */
 @Composable

@@ -2,13 +2,13 @@
 
 package nl.julian.aerial.ui
 
+import nl.julian.aerial.theme.toScreenEdges
+import nl.julian.aerial.theme.TILE_GAP
+import nl.julian.aerial.theme.SCREEN_MARGIN
+import nl.julian.aerial.theme.Section
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
-import nl.julian.aerial.ui.Text
-import androidx.tv.material3.MaterialTheme
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Box
 import nl.julian.aerial.data.WatchNextRepository
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.height
@@ -34,14 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.julian.aerial.data.AppRepository
 import nl.julian.aerial.data.JellyfinLogin
 import nl.julian.aerial.data.JellyfinRepository
 import nl.julian.aerial.data.LiveTvRepository
-import nl.julian.aerial.theme.PANEL_PADDING
-import nl.julian.aerial.theme.SectionPanel
 import nl.julian.aerial.ui.widgets.startSafely
 
 /**
@@ -72,9 +69,9 @@ internal fun ServerRow(
     onClick: (WatchNextItem) -> Unit,
 ) {
     if (items.isEmpty()) return
-    SectionPanel(modifier, title = title, horizontalPadding = 0.dp) {
+    Section(modifier, title = title) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val cardWidth = (maxWidth - PANEL_PADDING * 2 - GAP * (VISIBLE_CARDS - 1)) / VISIBLE_CARDS
+            val cardWidth = (maxWidth - TILE_GAP * (VISIBLE_CARDS - 1)) / VISIBLE_CARDS
             val rowState = rememberLazyListState()
             val scope = rememberCoroutineScope()
             val first = remember { FocusRequester() }
@@ -88,13 +85,13 @@ internal fun ServerRow(
                 }
                 Unit
             }
-            // Scroll so the cards stay in their grid, flush with the panel's padding on both sides.
-            CompositionLocalProvider(LocalBringIntoViewSpec provides rememberMinimalScroll(PANEL_PADDING)) {
+            // Scroll so the cards stay in their grid, on the screen's margins.
+            CompositionLocalProvider(LocalBringIntoViewSpec provides rememberMinimalScroll(SCREEN_MARGIN)) {
                 LazyRow(
-                    Modifier.focusRestorer(),
+                    Modifier.toScreenEdges().focusRestorer(),
                     state = rowState,
-                    contentPadding = PaddingValues(horizontal = PANEL_PADDING, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(GAP),
+                    contentPadding = PaddingValues(horizontal = SCREEN_MARGIN),
+                    horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
                 ) {
                     itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
                         WatchNextCard(
@@ -129,41 +126,37 @@ fun LiveTvRow(radius: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** Cards across the Top Shelf, as many as fit at once. */
-private const val SHELF_CARDS = 5
+/** Cards across the Top Shelf: three and part of the next, and low enough that the dock and its app names fit under it. */
+private const val SHELF_CARDS = 3.6f
 
 /**
  * The Top Shelf, as on an Apple TV: what the app focused in the dock offers
- * (its own rows on the Android TV home screen), on a panel above the dock
- * like every other section. It keeps its height when an app offers nothing,
- * so the dock doesn't jump while you move along it.
+ * (its own rows on the Android TV home screen), in large cards above the
+ * dock. It keeps its height when an app offers nothing, so the dock doesn't
+ * jump while you move along it, and leaves that space to the aerial.
  */
 @Composable
 fun TopShelf(app: String, items: List<WatchNextItem>, radius: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    SectionPanel(modifier, title = app, horizontalPadding = 0.dp) {
+    // Empty: a blank title, so the height stays the same.
+    Section(modifier, title = if (items.isEmpty()) " " else app) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val cardWidth = (maxWidth - PANEL_PADDING * 2 - GAP * (SHELF_CARDS - 1)) / SHELF_CARDS
-            val height = cardWidth * 9 / 16 + 20.dp
+            val cardWidth = (maxWidth - TILE_GAP * 3) / SHELF_CARDS
+            val height = cardWidth * 9 / 16
             if (items.isEmpty()) {
-                Box(Modifier.fillMaxWidth().height(height).padding(start = PANEL_PADDING + 8.dp, end = PANEL_PADDING), contentAlignment = Alignment.CenterStart) {
-                    Text(
-                        "Nothing from $app to show here", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Spacer(Modifier.height(height))
                 return@BoxWithConstraints
             }
             val rowState = rememberLazyListState()
             // A new app's row starts at its beginning.
             LaunchedEffect(items.firstOrNull()?.pkg) { rowState.scrollToItem(0) }
-            // Scroll so the cards stay in their grid, flush with the panel's padding on both sides.
-            CompositionLocalProvider(LocalBringIntoViewSpec provides rememberMinimalScroll(PANEL_PADDING)) {
+            // Scroll so the cards stay in their grid, on the screen's margins.
+            CompositionLocalProvider(LocalBringIntoViewSpec provides rememberMinimalScroll(SCREEN_MARGIN)) {
                 LazyRow(
-                    Modifier.fillMaxWidth().height(height).focusRestorer(),
+                    Modifier.toScreenEdges().height(height).focusRestorer(),
                     state = rowState,
-                    contentPadding = PaddingValues(horizontal = PANEL_PADDING, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(GAP),
+                    contentPadding = PaddingValues(horizontal = SCREEN_MARGIN),
+                    horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
                 ) {
                     itemsIndexed(items, key = { _, it -> it.id }) { _, item ->
                         WatchNextCard(

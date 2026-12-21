@@ -91,12 +91,6 @@ enum class RemoteKey(val label: String, val keyCode: Int) {
     Blue("Blue button", android.view.KeyEvent.KEYCODE_PROG_BLUE),
 }
 
-/** The top bar: the clock straight on the aerial with the buttons in a pill, or the original panel of tiles. */
-enum class TopBarStyle(val label: String) { Editorial("Editorial"), Classic("Classic") }
-
-/** The parts of the top bar, left to right by default. */
-enum class TopTile(val label: String) { Clock("Clock"), Middle("Aerial name or Now playing"), Weather("Weather"), Buttons("Buttons") }
-
 /** When apps may be opened in kids mode. */
 enum class KidsHours(val label: String, val from: Int, val until: Int) {
     Any("Any time", 0, 24), Day("07:00 to 19:00", 7, 19), Long("07:00 to 20:00", 7, 20),
@@ -180,7 +174,6 @@ data class LauncherConfig(
     /** Quick settings tile order, and the ones turned off. */
     val quickOrder: List<QuickTileKind> = QuickTileKind.entries,
     val quickHidden: Set<QuickTileKind> = emptySet(),
-    val topBarOrder: List<TopTile> = TopTile.entries,
     /** Times each app was opened from Aerial, and the last few opened (newest first). */
     val launches: Map<String, Int> = emptyMap(),
     val recent: List<String> = emptyList(),
@@ -261,8 +254,7 @@ data class LauncherConfig(
     /** A gold frame around the screen on 31 December and 1 January. */
     val newYearFrame: Boolean = false,
     val focusColor: FocusColor = FocusColor.White,
-    /** Top bar: show the weather tile. */
-    val topBarStyle: TopBarStyle = TopBarStyle.Editorial,
+    /** Top bar: show the weather. */
     val barShowsWeather: Boolean = true,
     val weatherDetails: WeatherDetails = WeatherDetails.Both,
     /** Top bar: show the aerial's name. */

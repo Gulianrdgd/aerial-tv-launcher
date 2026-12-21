@@ -7,7 +7,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Shapes
 import androidx.tv.material3.Typography
@@ -50,30 +49,7 @@ val AerialShapes = Shapes(
 )
 
 /**
- * Clock digits, Material 3 Expressive style as on the Pixel lock screen:
- * bold, with Google Sans Flex's roundness axis turned all the way up, and
- * tabular figures so the time doesn't shift as it changes.
- */
-private val ClockFont = FontFamily(
-    Font(
-        R.font.google_sans_flex,
-        weight = FontWeight(650),
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(650),
-            FontVariation.Setting("ROND", 100f),
-            FontVariation.Setting("opsz", 48f),
-        ),
-    )
-)
-
-val ClockStyle = TextStyle(
-    fontFamily = ClockFont, fontWeight = FontWeight(650),
-    fontSize = 32.sp, lineHeight = 36.sp,
-    fontFeatureSettings = "tnum",
-)
-
-/**
- * The editorial top bar's clock: bold Google Sans Flex with the roundness
+ * The top bar's clock: bold Google Sans Flex with the roundness
  * axis off and the display optical size, so large digits stay crisp rather
  * than soft. Tabular figures keep the time from shifting as it changes.
  */
@@ -92,12 +68,6 @@ val DisplayClockStyle = TextStyle(
     fontWeight = FontWeight(700),
     fontSize = 80.sp, lineHeight = 84.sp,
     fontFeatureSettings = "tnum",
-)
-
-/** Small-caps label over each widget ("WEDNESDAY 28 OCT", "NOW SHOWING", …). */
-val EyebrowStyle = TextStyle(
-    fontFamily = GoogleSansFlex, fontWeight = FontWeight(600),
-    fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.12.em,
 )
 
 /** [AerialTypography] with every weight moved by [delta] (Settings > Text weight), kept within 100..900. */

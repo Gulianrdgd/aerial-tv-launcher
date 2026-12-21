@@ -2,6 +2,10 @@
 
 package nl.julian.aerial.ui
 
+import nl.julian.aerial.theme.toScreenEdges
+import nl.julian.aerial.theme.TILE_GAP
+import nl.julian.aerial.theme.SCREEN_MARGIN
+import nl.julian.aerial.theme.Section
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,14 +63,13 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.emptyFlow
 import nl.julian.aerial.data.WatchNextItem
 import nl.julian.aerial.data.WatchNextRepository
-import nl.julian.aerial.theme.PANEL_PADDING
-import nl.julian.aerial.theme.SectionPanel
 import nl.julian.aerial.theme.Symbols
 import nl.julian.aerial.ui.widgets.startSafely
 
 internal const val VISIBLE_CARDS = 4
 private const val TITLE = "Continue watching"
-internal val GAP = 20.dp
+/** How much a card grows on focus: less than an app tile, as it's larger. */
+private const val CARD_SCALE = 1.08f
 
 /**
  * Monet's big top row: what you were watching, newest first. Without
@@ -102,24 +105,20 @@ fun WatchNextRow(
     val items = all.filter { it.pkg !in hiddenApps }
 
     when {
-        !hasAccess -> SectionPanel(modifier, title = TITLE) {
+        !hasAccess -> Section(modifier, title = TITLE) {
             AccessPill(onClick = { askAccess.launch(WatchNextRepository.PERMISSION) }, modifier = Modifier)
         }
-        // The row handles its own edge padding (horizontalPadding = 0), so
-        // cards scroll right up to the panel's sides; the vertical padding
-        // leaves room for the focused card's ring.
         // Empty: say why, so the row doesn't look broken.
-        items.isEmpty() -> SectionPanel(modifier, title = TITLE) {
+        items.isEmpty() -> Section(modifier, title = TITLE) {
             Text(
                 "Nothing yet. Shows appear here when a streaming app adds them to Android TV's \"Watch next\" list, " +
                     "and not every app does. Hold OK on a show to leave its app out.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
-        else -> SectionPanel(modifier, title = TITLE, horizontalPadding = 0.dp) {
+        else -> Section(modifier, title = TITLE) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val cardWidth = (maxWidth - PANEL_PADDING * 2 - GAP * (VISIBLE_CARDS - 1)) / VISIBLE_CARDS
+            val cardWidth = (maxWidth - TILE_GAP * (VISIBLE_CARDS - 1)) / VISIBLE_CARDS
             val rowState = rememberLazyListState()
             val scope = rememberCoroutineScope()
             val first = remember { FocusRequester() }
@@ -133,13 +132,13 @@ fun WatchNextRow(
                 }
                 Unit
             }
-            // Scroll so the cards stay in their grid, flush with the panel's padding on both sides.
-            CompositionLocalProvider(LocalBringIntoViewSpec provides rememberMinimalScroll(PANEL_PADDING)) {
+            // Scroll so the cards stay in their grid, on the screen's margins.
+            CompositionLocalProvider(LocalBringIntoViewSpec provides rememberMinimalScroll(SCREEN_MARGIN)) {
                 LazyRow(
-                    Modifier.focusRestorer(),
+                    Modifier.toScreenEdges().focusRestorer(),
                     state = rowState,
-                    contentPadding = PaddingValues(horizontal = PANEL_PADDING, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(GAP),
+                    contentPadding = PaddingValues(horizontal = SCREEN_MARGIN),
+                    horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
                 ) {
                     itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
                         WatchNextCard(
@@ -167,12 +166,11 @@ internal fun WatchNextCard(
     FocusSurface(
         onClick = onClick,
         shape = RoundedCornerShape(radius),
-        focusedShape = RoundedCornerShape(radius + 6.dp),
-        modifier = modifier.aspectRatio(16f / 9f),
+        modifier = modifier.aspectRatio(16f / 9f).focusEffects(CARD_SCALE),
         style = FocusStyle.Ring,
-        focusedScale = 1.06f,
+        focusedScale = CARD_SCALE,
         onLongClick = onLongClick,
-    ) {
+    ) { focused ->
         // On the Top Shelf the title shows only until the artwork is in: apps paint it into their posters.
         var loaded by remember(item.imageUri) { mutableStateOf(false) }
         AsyncImage(
@@ -186,13 +184,14 @@ internal fun WatchNextCard(
             modifier = if (logo) Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp).height(32.dp).widthIn(max = 96.dp)
             else Modifier.fillMaxSize(),
         )
+        RestDim(focused)
         if (plain && loaded) return@FocusSurface
-        // Bottom shade so the title reads on any artwork.
+        // Bottom shade, dark enough from the title down that it reads on white artwork too.
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0.2f to Color.Transparent,
-                    0.55f to Color.Black.copy(alpha = 0.55f),
+                    0.1f to Color.Transparent,
+                    0.4f to Color.Black.copy(alpha = 0.6f),
                     1f to Color.Black.copy(alpha = 0.85f),
                 )
             )

@@ -1,5 +1,7 @@
 package nl.julian.aerial.ui
 
+import nl.julian.aerial.theme.TILE_GAP
+import nl.julian.aerial.theme.Section
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,7 +40,6 @@ import nl.julian.aerial.data.HaConfig
 import nl.julian.aerial.data.HaEntity
 import nl.julian.aerial.data.HomeAssistant
 import nl.julian.aerial.theme.LocalSurfaces
-import nl.julian.aerial.theme.SectionPanel
 import nl.julian.aerial.theme.Symbols
 import nl.julian.aerial.ui.menus.Overlay
 
@@ -58,12 +59,12 @@ fun HomeAssistantRow(ha: HaConfig, modifier: Modifier = Modifier) {
             }
         }
     }
-    SectionPanel(modifier, title = "Home") {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Section(modifier, title = "Home") {
+        Column(verticalArrangement = Arrangement.spacedBy(TILE_GAP)) {
             ha.buttons.chunked(4).forEach { ids ->
                 val first = remember { FocusRequester() }
                 val last = remember { FocusRequester() }
-                Row(Modifier.fillMaxWidth().focusGroup(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.fillMaxWidth().focusGroup(), horizontalArrangement = Arrangement.spacedBy(TILE_GAP)) {
                     ids.forEachIndexed { i, id ->
                         val e = states[id]
                         val domain = id.substringBefore('.')

@@ -1,0 +1,5 @@
+A new look for the home screen: rows sit straight on the aerial, with one soft fade behind them instead of a panel each.
+The selected app shows its name and stands out more; the rest dims a little.
+Small round buttons at the top. Larger Top Shelf.
+The Classic top bar is gone.
+Fixed: weather cut off beside Now Playing, music buttons squashed with large text, cramped stacked buttons.

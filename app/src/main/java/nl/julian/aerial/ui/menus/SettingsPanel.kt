@@ -1,6 +1,5 @@
 package nl.julian.aerial.ui.menus
 
-import nl.julian.aerial.data.TopBarStyle
 import nl.julian.aerial.data.KidsHours
 import nl.julian.aerial.data.FocusSounds
 import nl.julian.aerial.data.LaunchAnimation
@@ -288,19 +287,15 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
             choice(Symbols.Screensaver, "Screensaver clock", config.ambientClockFace, ClockFace.entries, { it.label }) { c, v -> c.copy(ambientClockFace = v) },
         )),
         SettingCategory(Symbols.TopBar, "Top bar", listOf(
-            choice(
-                Symbols.Style, "Style", config.topBarStyle, TopBarStyle.entries, { it.label },
-                if (config.topBarStyle == TopBarStyle.Editorial) "The clock on the aerial, buttons in a pill" else "The original panel of tiles",
-            ) { c, v -> c.copy(topBarStyle = v) },
             toggle(Symbols.Cloud, "Weather", config.barShowsWeather, "With the rain forecast") { it.copy(barShowsWeather = !it.barShowsWeather) },
             choice(
                 Symbols.Calendar, "Forecast", config.weatherDetails, WeatherDetails.entries, { it.label },
-                "Select the weather tile to see it",
+                "Select the weather to see it",
             ) { c, v -> c.copy(weatherDetails = v) },
             toggle(Symbols.Music, "Now playing", config.barShowsMusic, "While music plays") { it.copy(barShowsMusic = !it.barShowsMusic) },
             toggle(Symbols.Screensaver, "Aerial name", config.barShowsAerial) { it.copy(barShowsAerial = !it.barShowsAerial) },
             toggle(Symbols.Search, "Search button", config.barShowsSearch, "Find apps, inputs, channels and shows") { it.copy(barShowsSearch = !it.barShowsSearch) },
-            choice(Symbols.SmartButton, "Buttons", config.compactButtons, listOf(false, true), { if (it) "Icons only, stacked" else "Icons with labels" }) { c, v ->
+            choice(Symbols.SmartButton, "Buttons", config.compactButtons, listOf(false, true), { if (it) "Icons only, stacked" else "In a row" }) { c, v ->
                 c.copy(compactButtons = v)
             },
             toggle(Symbols.Wifi, "Network icon", config.statusNetwork, "Next to the date") { it.copy(statusNetwork = !it.statusNetwork) },
@@ -375,7 +370,7 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
                 Symbols.Palette, "Colour", config.themeColor, THEME_COLORS.map { it.first }, { c -> THEME_COLORS.first { it.first == c }.second },
             ) { c, v -> c.copy(themeColor = v) },
             choice(Symbols.Blur, "Panels", config.glass, Glass.entries, { it.label }) { c, v -> c.copy(glass = v) },
-            choice(Symbols.Opacity, "Panel opacity", config.panelOpacity, OPACITY_STEPS.sorted(), { "$it%" }) { c, v -> c.copy(panelOpacity = v) },
+            choice(Symbols.Opacity, "Dimming behind rows", config.panelOpacity, OPACITY_STEPS.sorted(), { "$it%" }) { c, v -> c.copy(panelOpacity = v) },
             choice(Symbols.Corners, "Corners", config.roundness, listOf(40, 100, 140), { when (it) { 40 -> "Square"; 140 -> "Extra round"; else -> "Round" } }) { c, v ->
                 c.copy(roundness = v)
             },

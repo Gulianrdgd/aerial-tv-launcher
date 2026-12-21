@@ -99,7 +99,7 @@ Two rules hold for all of it:
 - [x] **Tile depth on focus.** Focused tiles tilt slightly toward the direction of movement and catch a soft highlight. Choices: off, subtle, strong.
 - [x] **Glow in the app's colour.** A tile's focus glow takes its colour from the app's banner. Choices: app colour, aerial colour, white.
 - [x] **Panels slide in.** On wake, the panels come in one after another. Choices: rise and fade (today), slide in from the side, appear at once.
-- [x] **Clock faces.** Besides the colour pills: a large thin clock, an analog face and a word clock. Choices: face per place (top bar, screensaver).
+- [x] **Clock faces.** Besides the bold clock: a large thin clock, an analog face and a word clock. Choices: face per place (top bar, screensaver).
 - [x] **Seasonal touches.** Snow in December, a frame on New Year's Eve. Choices: each one separately.
 - [x] **Focus sounds.** Quiet sounds when moving focus or opening an app. Choices: off, soft, volume.
 
@@ -108,7 +108,6 @@ Two rules hold for all of it:
 - [x] **Theme settings.** Colours from the aerial, one colour (six to pick from) or black and white; panel opacity.
 - [x] **More theme settings.** Corners (square, round, extra round) and text weight (lighter, normal, bolder); both travel with a shared look.
 - [x] **Layout editor.** Show, hide and reorder the home screen sections (Settings > Home layout).
-- [x] **Top bar order.** Rearrange the clock, weather, middle tile and buttons (Settings > Home layout); each can still be shown or hidden in the Top bar settings.
 - [x] **App names and banners.** Rename an app, or show its icon and name instead of its banner (hold OK on the app).
 - [x] **Icon packs.** Use an installed icon pack (ADW/Nova format) on tinted and icon tiles.
 - [x] **Folders.** Group apps into a folder tile, such as "Streaming" or "Kids". Choices: name, colour, which apps.

@@ -76,7 +76,7 @@ private fun LookCard(ready: ReadyLook, chosen: Boolean, onClick: () -> Unit, mod
 
 /**
  * A home screen in miniature: a dusk sky for the aerial, the clock, and the
- * dock on its panel. Drawn from the look itself and the TV's own colours, so
+ * dock on the dark behind the rows. Drawn from the look itself and the TV's own colours, so
  * it shows what the look does, not a picture of it.
  */
 @Composable
@@ -85,29 +85,22 @@ private fun LookPreview(look: Look, modifier: Modifier) {
     val round = look.roundness / 100f
     val sky = Brush.verticalGradient(listOf(Color(0xFF26304F), Color(0xFF6B4E71), Color(0xFFD08A62)))
     Box(modifier.background(sky)) {
-        // A dark hill line, so frosted and tinted panels have something to sit on.
+        // A dark hill line, as in a real aerial.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).background(Color(0xFF1A1622)))
         // The clock, top left.
         Box(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 8.dp)) {
-            when (look.clockFace) {
-                ClockFace.Thin -> Text("16:20", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight(200))
-                else -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    listOf(Triple(cs.primaryContainer, cs.onPrimaryContainer, "16"), Triple(cs.tertiaryContainer, cs.onTertiaryContainer, "20")).forEach { (c, on, t) ->
-                        Box(Modifier.background(c, RoundedCornerShape(4.dp * round + 1.dp)).padding(horizontal = 3.dp)) {
-                            Text(t, color = on, fontSize = 10.sp, fontWeight = FontWeight(600 + look.fontWeight))
-                        }
-                    }
-                }
-            }
+            val weight = if (look.clockFace == ClockFace.Thin) 200 else 700
+            Text("16:20", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight(weight))
         }
-        // The dock on its panel.
-        val panel = when (look.glass) {
-            Glass.Tinted -> Color.Black.copy(alpha = look.panelOpacity / 100f * 0.85f)
-            else -> Color.White.copy(alpha = 0.16f)
+        // The dark behind the rows; frosted glass shows as a paler, milky one.
+        val behind = when (look.glass) {
+            Glass.Tinted -> Color.Black.copy(alpha = look.panelOpacity / 100f + 0.12f)
+            else -> Color(0xFF8A7F96).copy(alpha = 0.55f)
         }
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.65f to behind)))
+        // The dock.
         Row(
-            Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 8.dp).fillMaxWidth()
-                .background(panel, RoundedCornerShape(10.dp * round + 1.dp)).padding(5.dp),
+            Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 8.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val banners = listOf(Color.White, Color(0xFFE50914), Color(0xFF1A98FF), Color(0xFF113CCF))

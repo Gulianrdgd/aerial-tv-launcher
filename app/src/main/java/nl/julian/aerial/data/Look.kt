@@ -10,7 +10,6 @@ data class Look(
     val themeSource: ThemeSource = ThemeSource.Aerial,
     val themeColor: Int = THEME_COLORS[0].first,
     val panelOpacity: Int = 62,
-    val topBarStyle: TopBarStyle = TopBarStyle.Editorial,
     val roundness: Int = 100,
     val fontWeight: Int = 0,
     val glass: Glass = Glass.Tinted,
@@ -29,12 +28,12 @@ data class Look(
 )
 
 fun LauncherConfig.look() = Look(
-    themeSource, themeColor, panelOpacity, topBarStyle, roundness, fontWeight, glass, reveal, tileDepth, focusColor, launchAnimation,
+    themeSource, themeColor, panelOpacity, roundness, fontWeight, glass, reveal, tileDepth, focusColor, launchAnimation,
     clockFace, ambientClockFace, tintedTiles, textSize, highContrast, focusSounds, snow, newYearFrame,
 )
 
 fun LauncherConfig.withLook(l: Look) = copy(
-    themeSource = l.themeSource, themeColor = l.themeColor, panelOpacity = l.panelOpacity, topBarStyle = l.topBarStyle,
+    themeSource = l.themeSource, themeColor = l.themeColor, panelOpacity = l.panelOpacity,
     roundness = l.roundness, fontWeight = l.fontWeight, glass = l.glass,
     reveal = l.reveal, tileDepth = l.tileDepth, focusColor = l.focusColor, launchAnimation = l.launchAnimation,
     clockFace = l.clockFace, ambientClockFace = l.ambientClockFace, tintedTiles = l.tintedTiles,
@@ -58,9 +57,9 @@ fun LauncherConfig.withReadyLook(ready: Look) = withLook(ready.copy(textSize = t
 data class ReadyLook(val name: String, val description: String, val look: Look)
 
 val READY_LOOKS = listOf(
-    ReadyLook("Aerial", "Panels tinted by the aerial", Look()),
+    ReadyLook("Aerial", "Tinted by the aerial", Look()),
     ReadyLook(
-        "Frosted glass", "See-through panels",
+        "Frosted glass", "A soft blur behind the rows",
         Look(glass = Glass.Frosted, panelOpacity = 45, roundness = 140, tileDepth = TileDepth.Subtle, focusColor = FocusColor.App, launchAnimation = LaunchAnimation.Fast),
     ),
     ReadyLook(

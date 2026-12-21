@@ -1,5 +1,13 @@
 package nl.julian.aerial.ui
 
+import nl.julian.aerial.theme.TILE_GAP
+import nl.julian.aerial.theme.APP_ROW_GAP
+import nl.julian.aerial.theme.SECTION_GAP
+import nl.julian.aerial.theme.SCREEN_MARGIN
+import nl.julian.aerial.theme.Section
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
@@ -27,7 +35,6 @@ import nl.julian.aerial.data.HomeApps
 import androidx.compose.ui.graphics.asImageBitmap
 import nl.julian.aerial.data.IconPacks
 import nl.julian.aerial.theme.LocalRoundness
-import nl.julian.aerial.data.TopTile
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.LocalTime
 import nl.julian.aerial.data.QuickTileKind
@@ -129,7 +136,6 @@ import nl.julian.aerial.data.moved
 import nl.julian.aerial.data.pinned
 import nl.julian.aerial.theme.AerialTheme
 import nl.julian.aerial.theme.FluidEasing
-import nl.julian.aerial.theme.SectionPanel
 import nl.julian.aerial.theme.SECTION_TILE_RADIUS
 import nl.julian.aerial.theme.reveal
 import nl.julian.aerial.ui.menus.AppAction
@@ -148,10 +154,6 @@ import nl.julian.aerial.ui.widgets.startSafely
 import nl.julian.aerial.wallpaper.Aerial
 import nl.julian.aerial.wallpaper.AerialBackground
 
-/** TV overscan-safe side margin (Android TV guideline: 48dp). */
-private val SCREEN_MARGIN = 48.dp
-/** Open aerial between the top bar and the dock. */
-private val DOCK_GAP = 24.dp
 
 @Composable
 fun HomeScreen(
@@ -190,6 +192,7 @@ fun HomeScreen(
     val themeSeed = if (config?.themeSource == ThemeSource.Fixed) config?.themeColor else seed
     val frost = remember { Frost() }
     val frostScope = rememberCoroutineScope()
+    val haze = rememberScrollState().let { remember { HazeState(it) } }
     // The staggered entrance plays on cold start and when waking from the
     // screensaver, not on every Home press.
     var revealTick by remember { mutableIntStateOf(0) }
@@ -218,11 +221,11 @@ fun HomeScreen(
         config?.let { Seasonal(it) }
         AerialTheme(themeSeed, (config?.textSize ?: 100) / 100f, config?.highContrast == true, config?.themeSource == ThemeSource.Mono, config?.fontWeight ?: 0) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = uiAlpha }) {
-                Haze()
+                Haze(haze, (config?.panelOpacity ?: 62) / 100f, frost.takeIf { config != null && config?.glass != Glass.Tinted })
                 val a = apps
                 val c = config
                 if (a != null && c != null) CompositionLocalProvider(LocalFrost provides frost.takeIf { c.glass != Glass.Tinted }, LocalReveal provides c.reveal, LocalPanelAlpha provides c.panelOpacity / 100f, LocalRoundness provides c.roundness / 100f) {
-                    HomeContent(a, c, store, homeTick, revealTick, clipMenuTick, inputsTick, clip, media, weather, onStartScreensaver, onPictureOff, kidsApp, onKidsApp)
+                    HomeContent(a, c, store, homeTick, revealTick, clipMenuTick, inputsTick, clip, media, weather, onStartScreensaver, onPictureOff, kidsApp, onKidsApp, haze)
                 }
             }
         }
@@ -265,11 +268,12 @@ private fun HomeContent(
     onPictureOff: () -> Unit,
     kidsApp: String?,
     onKidsApp: () -> Unit,
+    haze: HazeState,
 ) {
     val config = remember(stored) { stored.forGuests() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val listState = rememberScrollState()
+    val listState = haze.scroll
     val dockFocus = remember { FocusRequester() }
     val inputModes = LocalInputModeManager.current
     // One requester per app, so focus can follow a tile while it's being moved.
@@ -538,6 +542,7 @@ private fun HomeContent(
             moving = isMoving,
             depth = config.tileDepth.degrees,
             focusColor = config.focusColor,
+            nameOnFocus = true,
             modifier = modifier
                 .onGloballyPositioned { tileBounds[app.pkg] = it.boundsInRoot() }
                 .then(if (inDock) Modifier.onFocusChanged { if (it.isFocused) shelfPkg = app.pkg } else Modifier)
@@ -548,8 +553,8 @@ private fun HomeContent(
 
     // Compose's TV default pivots the focused row to ~30% from the top, which
     // pushes the widget band off-screen as soon as the dock is focused.
-    // Only scroll when the focused item (plus its glow) would be cut off.
-    val minimalScroll = rememberMinimalScroll(margin = 24.dp)
+    // Only scroll when the focused item (plus its name) would be cut off.
+    val minimalScroll = rememberMinimalScroll(margin = 44.dp)
     val scrollTopOnFocus = Modifier.onFocusChanged {
         if (it.hasFocus && listState.value > 0) {
             scope.launch { listState.animateScrollTo(0) }
@@ -565,7 +570,7 @@ private fun HomeContent(
             .fillMaxSize()
             .verticalScroll(listState)
             .padding(start = SCREEN_MARGIN, end = SCREEN_MARGIN, top = 27.dp, bottom = 27.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        verticalArrangement = Arrangement.spacedBy(SECTION_GAP),
     ) {
         // The bar and the dock sit at the very top. When focus moves into
         // either, scroll all the way up so the bar and the open aerial gap
@@ -587,36 +592,41 @@ private fun HomeContent(
                 onOpenSettings = guarded { returnFocus = railFocus.settings; settingsOpen = true },
                 modifier = Modifier.reveal(0, revealTick).then(scrollTopOnFocus),
                 onSearch = if (config.barShowsSearch) guarded { searchOpen = true } else null,
-                order = (config.topBarOrder + TopTile.entries).distinct(),
                 status = StatusIcons(config.statusNetwork, config.statusBluetooth, config.statusStorage, config.statusVpn, config.statusSpeed),
                 onWeather = if (config.weatherDetails != WeatherDetails.Off) { { returnFocus = railFocus.weather; weatherOpen = true } } else null,
                 railFocus = railFocus,
-                style = config.topBarStyle,
             )
         }
-        // Every section sits on the same translucent panel as the top bar.
+        // The sections sit straight on the aerial, on the dark of the [Haze].
         // Open space above the dock keeps the aerial the main thing on screen.
         crash?.takeIf { !config.kidsMode }?.let { c ->
             key("crash") {
-                CrashNotice(c, onDismiss = { crash = null; scope.launch(Dispatchers.IO) { CrashLog.clear(app) } }, modifier = Modifier.padding(top = DOCK_GAP))
+                CrashNotice(c, onDismiss = { crash = null; scope.launch(Dispatchers.IO) { CrashLog.clear(app) } })
             }
         }
         if (config.homeWarning && !isHome) key("not-home") {
-            HomeNotice(onHide = { update { it.copy(homeWarning = false) } }, onFix = guarded { selfAdbOpen = true }, modifier = Modifier.padding(top = DOCK_GAP))
+            HomeNotice(onHide = { update { it.copy(homeWarning = false) } }, onFix = guarded { selfAdbOpen = true })
         }
         if (config.debuggingReminder && debuggingOn && !config.kidsMode) key("debugging") {
-            DebuggingNotice(onHide = { update { it.copy(debuggingReminder = false) } }, modifier = Modifier.padding(top = DOCK_GAP))
+            DebuggingNotice(onHide = { update { it.copy(debuggingReminder = false) } })
         }
         val shown = if (config.kidsMode) listOf(HomeSection.Dock, HomeSection.Apps) else config.sectionsAt(hour)
         // Keyed, so a section coming or going above the focused one doesn't rebuild it and lose focus.
         shown.forEachIndexed { index, section -> key(section) { when (section) {
         HomeSection.Dock -> key("dock") {
             val shelfApp = home.dock.firstOrNull { it.pkg == shelfPkg } ?: home.dock.firstOrNull()
-            if (config.topShelf && !config.kidsMode && shelfApp != null) TopShelf(
-                shelfApp.label, shelf[shelfApp.pkg].orEmpty(), SECTION_TILE_RADIUS,
-                Modifier.then(scrollTopOnFocus).padding(top = if (index == 0) DOCK_GAP else 0.dp).reveal(index + 1, revealTick),
+            val withShelf = config.topShelf && !config.kidsMode && shelfApp != null
+            val picks = if (withShelf) shelf[shelfApp?.pkg].orEmpty() else emptyList()
+            var shelfHeight by remember { mutableIntStateOf(0) }
+            // Only with the shelf at the top is there open aerial to leave clear.
+            val open = if (withShelf && picks.isEmpty() && index == 0) shelfHeight else 0
+            SideEffect { haze.emptyShelf = open }
+            DisposableEffect(Unit) { onDispose { haze.emptyShelf = 0 } }
+            if (withShelf) TopShelf(
+                shelfApp.label, picks, SECTION_TILE_RADIUS,
+                Modifier.then(scrollTopOnFocus).onSizeChanged { shelfHeight = it.height }.reveal(index + 1, revealTick),
             )
-            SectionPanel(Modifier.then(scrollTopOnFocus).padding(top = if (index == 0) DOCK_GAP else 0.dp).reveal(index + 1, revealTick)) {
+            Section(Modifier.then(scrollTopOnFocus).reveal(index + 1, revealTick)) {
                 TileRow(home.dock, perRow, firstFocus = dockFocus, wrap = moving == null) { app, m -> tile(app, m, true) }
             }
         }
@@ -646,12 +656,12 @@ private fun HomeContent(
             val recent = config.recent.filter { pkg -> home.dock.none { it.pkg == pkg } && pkg !in config.hidden }
                 .mapNotNull { byPkg[it] }.take(perRow)
             if (recent.isNotEmpty()) key("recent") {
-                SectionPanel(Modifier.reveal(index + 1, revealTick), title = "Recent") {
+                Section(Modifier.reveal(index + 1, revealTick), title = "Recent") {
                     TileRow(recent, perRow) { app, m ->
                         AppTile(
                             app, radius = SECTION_TILE_RADIUS, onLaunch = { launch(app) }, tinted = config.tintedTiles,
                             onLongPress = { if (!config.kidsMode) menuFor = app }, moving = false,
-                            depth = config.tileDepth.degrees, focusColor = config.focusColor,
+                            depth = config.tileDepth.degrees, focusColor = config.focusColor, nameOnFocus = true,
                             modifier = m.onGloballyPositioned { tileBounds[app.pkg] = it.boundsInRoot() },
                         )
                     }
@@ -660,8 +670,8 @@ private fun HomeContent(
         }
         HomeSection.Apps -> if (gridRows.isNotEmpty()) {
             key("apps") {
-                SectionPanel(Modifier.reveal(index + 1, revealTick), title = "All apps") {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Section(Modifier.reveal(index + 1, revealTick), title = "All apps") {
+                    Column(verticalArrangement = Arrangement.spacedBy(APP_ROW_GAP)) {
                         gridRows.forEach { row -> TileRow(row, perRow, restoreFocus = false, wrap = moving == null) { app, m -> tile(app, m, false) } }
                     }
                 }
@@ -930,7 +940,7 @@ private fun TileRow(
     val last = remember { FocusRequester() }
     Row(
         modifier.fillMaxWidth().then(if (restoreFocus) Modifier.focusRestorer() else Modifier).focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
     ) {
         apps.forEachIndexed { i, app ->
             // Keyed by package so a moved tile keeps its composable (and focus).

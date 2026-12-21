@@ -1,5 +1,6 @@
 package nl.julian.aerial.theme
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -37,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import nl.julian.aerial.ui.Text
 
-/** Corner radius of the translucent panels (the top bar and every section). */
+/** Corner radius of the translucent panels. */
 val PANEL_RADIUS: Dp @Composable get() = 32.dp * LocalRoundness.current
 
 /** Multiplies every corner radius (Settings > Corners). */
@@ -45,7 +46,7 @@ val LocalRoundness = staticCompositionLocalOf { 1f }
 /** Inner padding of a section panel. */
 val PANEL_PADDING = 14.dp
 
-/** Corner radius for tiles inside a section panel: concentric with the panel's own corner. */
+/** Corner radius for the home screen's tiles. */
 val SECTION_TILE_RADIUS: Dp @Composable get() = (PANEL_RADIUS - PANEL_PADDING).coerceAtLeast(4.dp)
 
 /**
@@ -55,7 +56,7 @@ val SECTION_TILE_RADIUS: Dp @Composable get() = (PANEL_RADIUS - PANEL_PADDING).c
 @Composable
 fun panelColor(): Color = LocalSurfaces.current.lowest.copy(alpha = LocalPanelAlpha.current)
 
-/** How opaque the panels are (Settings > Panel opacity). */
+/** How dark it is behind the rows, and how opaque the panels are (Settings > Dimming behind rows). */
 val LocalPanelAlpha = staticCompositionLocalOf { 0.62f }
 
 /** Hairline around a panel, like the edge of a glass plate. */
@@ -112,7 +113,7 @@ fun Modifier.panel(shape: Shape): Modifier {
             if (fade < 1f) frost.previous?.let { draw(it, 1f) }
             draw(frame, fade)
         }
-        .background(LocalSurfaces.current.lowest.copy(alpha = LocalPanelAlpha.current - 0.24f), shape)
+        .background(LocalSurfaces.current.lowest.copy(alpha = LocalPanelAlpha.current), shape)
         .border(1.dp, PanelRim, shape)
 }
 
@@ -120,16 +121,45 @@ fun Modifier.panel(shape: Shape): Modifier {
 fun Modifier.topHighlight(shape: Shape): Modifier =
     innerShadow(shape, Shadow(radius = 1.dp, color = Color.White.copy(alpha = 0.14f), offset = DpOffset(0.dp, 1.dp)))
 
+/** The home screen's left and right edge (Android TV guideline: 48dp): the clock, titles and tiles all start on it. */
+val SCREEN_MARGIN = 48.dp
+/** Between tiles, in every row. */
+val TILE_GAP = 20.dp
+/** Between sections: room for the focused app's name, and air before the next title. */
+val SECTION_GAP = 46.dp
+/** Between rows of apps: just enough for the focused app's name, so many apps still fit on a screen. */
+val APP_ROW_GAP = 34.dp
+
 /**
- * A home-screen section on the same translucent panel as the top bar, with
- * an optional title inside it. [horizontalPadding] can be 0 for content
- * that scrolls sideways and handles its own edge padding.
+ * A home-screen section: its title and content, straight on the aerial. The
+ * dark behind it comes from the home screen's haze, one fade for all rows.
  */
+@Composable
+fun Section(modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth()) {
+        title?.let {
+            Text(
+                it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(bottom = 14.dp),
+            )
+        }
+        content()
+    }
+}
+
+/** Lets a sideways row run to the screen's edges, past the [SCREEN_MARGIN] its section keeps. */
+fun Modifier.toScreenEdges(): Modifier = layout { measurable, constraints ->
+    val margin = SCREEN_MARGIN.roundToPx()
+    val width = constraints.maxWidth + 2 * margin
+    val row = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, row.height) { row.place(-margin, 0) }
+}
+
+/** A message on the home screen (not the Home app, a crash report) on a translucent panel of its own. */
 @Composable
 fun SectionPanel(
     modifier: Modifier = Modifier,
     title: String? = null,
-    horizontalPadding: Dp = PANEL_PADDING,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -144,6 +174,6 @@ fun SectionPanel(
                 modifier = Modifier.padding(start = PANEL_PADDING + 8.dp, bottom = 8.dp),
             )
         }
-        Column(Modifier.padding(horizontal = horizontalPadding), content = content)
+        Column(Modifier.padding(horizontal = PANEL_PADDING), content = content)
     }
 }

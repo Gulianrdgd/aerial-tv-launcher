@@ -51,7 +51,6 @@ import coil3.compose.AsyncImage
 import nl.julian.aerial.data.NowPlaying
 import nl.julian.aerial.theme.LocalSurfaces
 import nl.julian.aerial.theme.Symbols
-import nl.julian.aerial.theme.topHighlight
 import nl.julian.aerial.ui.FocusSurface
 import kotlin.math.PI
 import kotlin.math.sin
@@ -62,17 +61,12 @@ fun NowPlayingCard(
     media: NowPlaying,
     radius: Dp,
     modifier: Modifier = Modifier,
-    /** On the same translucent panel as the dock (editorial bar), instead of a tile inside the classic bar. */
-    onPanel: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val inset = 10.dp
     Row(
         modifier
-            .then(
-                if (onPanel) Modifier.panel(RoundedCornerShape(radius))
-                else Modifier.background(tileColor(), RoundedCornerShape(radius)).topHighlight(RoundedCornerShape(radius))
-            )
+            .panel(RoundedCornerShape(radius))
             .padding(inset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -95,7 +89,9 @@ fun NowPlayingCard(
                 )
                 media.artist?.let {
                     Text(
-                        it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                        it, style = MaterialTheme.typography.bodySmall,
+                        // Straight on the aerial's glass, the usual grey fades into bright clips.
+                        color = cs.onSurface.copy(alpha = 0.88f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
