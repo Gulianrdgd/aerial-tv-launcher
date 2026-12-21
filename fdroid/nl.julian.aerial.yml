@@ -98,7 +98,14 @@ Builds:
     gradle:
       - yes
 
+  - versionName: 0.8.0
+    versionCode: 14
+    commit: acc7abbed118d077ee77349925db9b0cf6ea3c51
+    subdir: app
+    gradle:
+      - yes
+
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 0.7.0
-CurrentVersionCode: 13
+CurrentVersion: 0.8.0
+CurrentVersionCode: 14
