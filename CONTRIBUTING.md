@@ -34,3 +34,28 @@ Write it in English in the code, as usual: Aerial's `Text` translates it as it's
 ## Code
 
 Run `./gradlew :app:assembleDebug :app:testDebugUnitTest` before opening a pull request; GitHub Actions runs the same on every push. Keep changes focused, match the style of the code around them, and make anything new a setting that's off by default (see the rules at the top of the roadmap).
+
+### Building and testing
+
+Build a release APK and install it over adb:
+
+```sh
+./gradlew :app:assembleRelease -PlocalSign
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+`-PlocalSign` signs the build with your local debug key. Without it the release build is unsigned.
+
+Run the unit tests with `./gradlew :app:testDebugUnitTest`.
+
+The focus tests walk the home screen, Settings, a folder and the setup wizard with real D-pad presses, on an emulator or TV connected over adb: `./gradlew :app:connectedDebugAndroidTest`. They put the device's settings back afterwards, but Gradle uninstalls Aerial when they finish, so use a test device.
+
+GitHub Actions builds and tests every push. When a `v*` tag is pushed it also signs a release APK and attaches it to the release, but only if the repository has these secrets: `KEYSTORE_BASE64` (the keystore, base64-encoded), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. Use the same key as earlier releases, or the new APK won't install over the old one.
+
+Debug builds have test hooks for the emulator. They all go through one receiver:
+
+```sh
+adb shell am broadcast -n nl.julian.aerial/.debug.FakeMediaReceiver -a <action>
+```
+
+`play`, `pause` and `stop` control a fake track for Now Playing. `input-on` and `input-off` add or remove a fake TV input. Post a test notification with `adb shell cmd notification post -t 'Title' tag 'Text'`.
