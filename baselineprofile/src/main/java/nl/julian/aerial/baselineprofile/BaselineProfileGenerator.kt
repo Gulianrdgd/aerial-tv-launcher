@@ -13,7 +13,7 @@ class BaselineProfileGenerator {
     val rule = BaselineProfileRule()
 
     @Test
-    fun generate() = rule.collect(packageName = "nl.julian.aerial") {
+    fun generate() = rule.collect(packageName = "nl.julian.aerial", includeInStartupProfile = true) {
         pressHome()
         startActivityAndWait()
         repeat(4) { device.pressDPadRight(); device.waitForIdle() }

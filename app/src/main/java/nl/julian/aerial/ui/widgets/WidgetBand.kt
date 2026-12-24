@@ -102,7 +102,8 @@ fun WidgetBand(
     clockFormat: ClockFormat,
     clockFace: ClockFace,
     media: NowPlaying?,
-    clip: Aerial?,
+    /** Read only where its name shows, so a new clip redraws nothing else. */
+    clip: () -> Aerial?,
     weather: Weather?,
     showWeather: Boolean,
     showAerial: Boolean,
@@ -168,7 +169,7 @@ fun WidgetBand(
                     ) { Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) { content() } }
                     else content()
                 }
-                clip?.takeIf { showAerial }?.let {
+                (if (showAerial) clip() else null)?.let {
                     GlowText("·", line, soft)
                     GlowText(it.title, line, soft)
                 }

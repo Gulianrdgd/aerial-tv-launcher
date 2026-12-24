@@ -1,0 +1,5 @@
+Faster start: opens with a still of the last aerial, in its colours, while the video gets going.
+Smoother while the aerial and the artwork are still loading.
+On a slow connection, an aerial gets the time to load instead of being skipped every 8 seconds.
+The next aerial is fetched ahead, so it follows without a wait.
+Fixed: a single favourite aerial stopping after it played once.

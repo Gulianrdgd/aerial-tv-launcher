@@ -26,6 +26,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import nl.julian.aerial.wallpaper.Aerials
+import nl.julian.aerial.wallpaper.LastLook
 import kotlinx.coroutines.launch
 import nl.julian.aerial.data.ConfigStore
 import nl.julian.aerial.ui.HomeScreen
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
         // 289 clips of JSON: parsed in the background while the settings load, not
         // on the main thread when the home screen first asks for them.
         lifecycleScope.launch(Dispatchers.IO) { Aerials.load(applicationContext) }
+        if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { LastLook.load(applicationContext) }
         // Today's settings into the history (Settings > System > Earlier settings), once a day and per version.
         lifecycleScope.launch(Dispatchers.IO) { ConfigStore.get(applicationContext).snapshot() }
         if (intent.getBooleanExtra(EXTRA_OPEN_INPUTS, false)) inputsTick.intValue++

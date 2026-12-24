@@ -46,9 +46,13 @@ object Aerials {
     @Serializable
     private data class Entry(val t: String = "", val u: String, val k: String = "", val d: String = "", val s4: String = "", val h4: String = "", val p: List<Poi> = emptyList())
 
+    /** The clips once [load] is done; null before. */
     @Volatile
-    private var cache: List<Aerial>? = null
+    var cache: List<Aerial>? = null
+        private set
 
+    /** Parses the manifest the first time (slow: call off the main thread). */
+    @Synchronized
     fun load(context: Context): List<Aerial> = cache ?: runCatching {
         val json = context.assets.open("aerials.json").bufferedReader().use { it.readText() }
         Json { ignoreUnknownKeys = true }.decodeFromString<List<Entry>>(json)

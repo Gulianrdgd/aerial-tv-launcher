@@ -27,6 +27,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -61,6 +62,7 @@ import nl.julian.aerial.data.FavouriteMode
 import nl.julian.aerial.data.LauncherConfig
 import nl.julian.aerial.data.OwnMedia
 import nl.julian.aerial.data.SunDay
+import nl.julian.aerial.data.VideoQuality
 import nl.julian.aerial.data.aerialTimes
 import nl.julian.aerial.data.sunPhase
 import java.time.LocalTime
@@ -68,10 +70,17 @@ import nl.julian.aerial.theme.FluidEasing
 import nl.julian.aerial.theme.seedsSimilar
 import nl.julian.aerial.ui.AmbientBackdrop
 
-/** No frame within this window = a dead stream; skip it. */
+/** No frame and nothing downloaded within this window = a dead stream; skip it. */
 private const val STALL_MS = 8_000L
+/** A clip still downloading gets this many of those before it's skipped too. */
+private const val STALL_TRIES = 8
 /** When, after a clip's first frame, the picture is sampled for the UI colours. */
 private const val SAMPLE_DELAY_MS = 1_500L
+/** This long before a clip ends, the next one starts downloading. */
+private const val PREFETCH_MS = 60_000L
+/** The still kept for the next start: soft enough at this size, and quick to load. */
+private const val STILL_W = 960
+private const val STILL_H = 540
 /** How often a new random batch of Immich photos is fetched. */
 private const val IMMICH_REFRESH_MS = 3_600_000L
 /** How often frosted glass takes a new frame of the picture. */
@@ -102,13 +111,16 @@ fun AerialBackground(
 ) {
     val context = LocalContext.current.applicationContext
     val lifecycleOwner = LocalLifecycleOwner.current
-    val best = remember(config.videoQuality) { AerialMedia.resolve(context, config.videoQuality) }
+    // Null while a chosen "Auto" is worked out, in the background.
+    val best by produceState(config.videoQuality.takeIf { it != VideoQuality.Auto }, config.videoQuality) {
+        value = withContext(Dispatchers.Default) { AerialMedia.resolve(context, config.videoQuality) }
+    }
     // Colour and blur for the video; turned off for good if this TV's GPU can't run them.
     var effectsFailed by remember { mutableStateOf(false) }
     val effects = remember(config.pictureColour, config.pictureBlur, effectsFailed) {
         if (effectsFailed) emptyList() else videoEffects(config.pictureColour, config.pictureBlur)
     }
-    val stream = if (effects.isEmpty()) best else streamWithEffects(best, config.pictureBlur)
+    val stream = best?.let { if (effects.isEmpty()) it else streamWithEffects(it, config.pictureBlur) }
     val own = config.ownMedia
     val immich = config.immich
     val local by produceState(emptyList<Aerial>(), own, config.links, immich) {
@@ -140,8 +152,9 @@ fun AerialBackground(
     val skipped = config.skipped
     val favourites = if (config.favouriteMode == FavouriteMode.Normal) emptySet() else config.favourites
     val onlyFavourites = config.favouriteMode == FavouriteMode.Only
-    val queue = remember(kind, times, skipped, favourites, onlyFavourites, local, config.links) {
-        val all = Aerials.load(context).filter { it.uri !in skipped }
+    val clips by produceState(Aerials.cache) { value = withContext(Dispatchers.IO) { Aerials.load(context) } }
+    val queue = remember(clips, kind, times, skipped, favourites, onlyFavourites, local, config.links) {
+        val all = (clips ?: return@remember null).filter { it.uri !in skipped }
         val picked = all.filter { kind == null || it.kind == kind }
         // The first set of tags this scenery has clips for (untagged clips, underwater ones, fit any time).
         val tags = times?.firstOrNull { set -> picked.any { it.time in set } }
@@ -160,7 +173,8 @@ fun AerialBackground(
     }
     val photoMs = config.photoSeconds * 1000L
     var current by remember { mutableStateOf<Aerial?>(null) }
-    LaunchedEffect(queue) {
+    LaunchedEffect(queue, stream) {
+        if (queue == null || stream == null) return@LaunchedEffect
         // Begin with a clip that's already on disk: instant, and works offline.
         withContext(Dispatchers.IO) {
             queue.preferFirst { AerialMedia.isFullyCached(context, it.stream(stream)) }
@@ -172,16 +186,32 @@ fun AerialBackground(
     // Callbacks and effects that outlive a scenery change must use the
     // current queue, not the one that existed when they were created.
     val liveQueue by rememberUpdatedState(queue)
-
+    // Counted, as the next clip can be the same one: a single favourite plays again.
+    var plays by remember { mutableIntStateOf(0) }
+    /** Clips in a row that gave no picture. */
+    var failures by remember { mutableIntStateOf(0) }
+    fun advance(failed: Boolean = false) {
+        if (failed) failures++
+        current = liveQueue?.next()
+        plays++
+    }
 
     val reveal = remember { Animatable(0f) }
     var surfaceView by remember { mutableStateOf<SurfaceView?>(null) }
     var firstFrameGen by remember { mutableIntStateOf(0) }
 
+    // The home screen first: setting up the player holds the main thread, so it waits until that's drawn.
+    var drawn by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        repeat(3) { withFrameNanos { } }
+        drawn = true
+    }
+
     // The hardware decoder is held only while the launcher is visible.
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     // A new player when the effects change: Media3 sets them up once, before the first clip.
-    DisposableEffect(lifecycleOwner, effects) {
+    DisposableEffect(lifecycleOwner, effects, drawn) {
+        if (!drawn) return@DisposableEffect onDispose { }
         fun build(): ExoPlayer = ExoPlayer.Builder(context)
             .setRenderersFactory(DefaultRenderersFactory(context).setEnableDecoderFallback(true))
             .setMediaSourceFactory(DefaultMediaSourceFactory(AerialMedia.dataSourceFactory(context)))
@@ -255,14 +285,14 @@ fun AerialBackground(
                 }
             }
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) current = liveQueue.next()
+                if (state == Player.STATE_ENDED) advance()
             }
             override fun onPlayerError(error: PlaybackException) {
                 Log.w("Aerial", "play error ${error.errorCodeName}: ${current?.uri}")
                 if (error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED ||
                     error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED
                 ) effectsFailed = true
-                current = liveQueue.next()
+                advance(failed = true)
             }
         }
         p.addListener(listener)
@@ -270,11 +300,14 @@ fun AerialBackground(
     }
 
     var photo by remember { mutableStateOf<Aerial?>(null) }
-    LaunchedEffect(player, current, stream) {
+    LaunchedEffect(player, current, stream, plays) {
         val p = player ?: return@LaunchedEffect
         val clip = current ?: return@LaunchedEffect
+        if (stream == null) return@LaunchedEffect
         // Fade the old clip down to the backdrop before swapping.
         if (reveal.value > 0f) reveal.animateTo(0f, tween(600, easing = FluidEasing))
+        // Without a network clip after clip fails at once: slow down, instead of keeping the TV busy.
+        if (failures > 1) delay(((failures - 1) * 2_000L).coerceAtMost(30_000L))
         val genBefore = firstFrameGen
         Log.i("Aerial", "play ${clip.title}: ${clip.stream(stream)}")
         onClip(clip)
@@ -284,28 +317,45 @@ fun AerialBackground(
             p.clearMediaItems()
             photo = clip
             delay(photoMs)
-            current = liveQueue.next()
+            advance()
             return@LaunchedEffect
         }
         photo = null
         val item = MediaItem.fromUri(clip.stream(stream))
         // Your own videos play straight from storage, so they don't push the aerials out of the cache.
-        if (clip.local) p.setMediaSource(DefaultMediaSourceFactory(DefaultDataSource.Factory(context)).createMediaSource(item))
+        if (clip.local) p.setMediaSource(DefaultMediaSourceFactory(DefaultDataSource.Factory(context).setTransferListener(AerialMedia.counter)).createMediaSource(item))
         else p.setMediaItem(item)
         p.prepare()
-        delay(STALL_MS)
+        // On a slow connection a clip can take longer. Skipping it then made things
+        // worse: a new clip, download and decoder every few seconds, and never a picture.
+        for (i in 1..STALL_TRIES) {
+            val before = AerialMedia.downloaded.get()
+            delay(STALL_MS)
+            if (firstFrameGen != genBefore || AerialMedia.downloaded.get() == before) break
+        }
         val resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         if (firstFrameGen == genBefore && resumed) {
-            Log.w("Aerial", "no frame in ${STALL_MS}ms, skipping: ${clip.uri}")
-            current = liveQueue.next()
+            Log.w("Aerial", "no frame, skipping: ${clip.uri}")
+            advance(failed = true)
         }
     }
 
-    // First frame is up: slow fade in. Clips load lazily: nothing is
-    // fetched ahead, only what's on screen streams (and lands in the cache).
+    // Near a clip's end, fetch the start of the next one, so it follows without a wait.
+    LaunchedEffect(player, current, stream, plays) {
+        val p = player ?: return@LaunchedEffect
+        if (stream == null || current?.photo != false) return@LaunchedEffect
+        // The duration is negative until it's known.
+        while (p.duration <= 0 || p.duration - p.currentPosition > PREFETCH_MS) delay(5_000)
+        val next = liveQueue?.peek() ?: return@LaunchedEffect
+        if (!next.photo && !next.local) AerialMedia.prefetch(context, next.stream(stream))
+    }
+
+    // First frame is up: slow fade in.
     LaunchedEffect(firstFrameGen) {
         if (firstFrameGen == 0) return@LaunchedEffect
+        failures = 0
         reveal.animateTo(1f, tween(1400, easing = FluidEasing))
+        LastLook.clearStill()
     }
 
     // Sample the picture once per clip (a re-theme recolours the whole UI,
@@ -316,11 +366,18 @@ fun AerialBackground(
         if (firstFrameGen == 0) return@LaunchedEffect
         delay(SAMPLE_DELAY_MS) // well into the fade-in, so the frame is the new clip
         if (photo != null) return@LaunchedEffect // the video surface is empty under a photo
-        val seed = surfaceView?.let { FrameSampler.seed(it) } ?: return@LaunchedEffect
-        if (lastSeed == null || !seedsSimilar(lastSeed!!, seed)) {
-            lastSeed = seed
-            onSeed(seed)
+        val view = surfaceView ?: return@LaunchedEffect
+        FrameSampler.seed(view)?.let { seed ->
+            val before = lastSeed ?: LastLook.seed
+            if (before == null || !seedsSimilar(before, seed)) {
+                lastSeed = seed
+                onSeed(seed)
+                withContext(Dispatchers.IO) { LastLook.saveSeed(context, seed) }
+            }
         }
+        // For the next cold start. Not of your own videos: guests would see it.
+        val still = if (current?.local == false) FrameSampler.grab(view, STILL_W, STILL_H) else null
+        withContext(Dispatchers.IO) { LastLook.saveStill(context, still) }
     }
 
     val sampleWidth = config.glass.sampleWidth
@@ -364,7 +421,7 @@ fun AerialBackground(
             AsyncImage(
                 model, contentDescription = null, contentScale = ContentScale.Crop,
                 onSuccess = { firstFrameGen++ },
-                onError = { current = liveQueue.next() },
+                onError = { advance(failed = true) },
                 colorFilter = photoColourFilter(config.pictureColour),
                 modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }
                     .blur(photoBlurDp(config.pictureBlur).dp),
@@ -373,7 +430,7 @@ fun AerialBackground(
         // Gone entirely once the clip is fully up, not just transparent: a
         // full-screen layer costs fill rate on every frame, seen or not.
         val covered by remember { derivedStateOf { reveal.value >= 1f } }
-        if (!covered) AmbientBackdrop(Modifier.graphicsLayer { alpha = 1f - reveal.value })
+        if (!covered) AmbientBackdrop { 1f - reveal.value }
         // Brightness: a black layer, which works on any TV and on HDR.
         if (config.pictureBrightness < 100) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 1f - config.pictureBrightness / 100f)))

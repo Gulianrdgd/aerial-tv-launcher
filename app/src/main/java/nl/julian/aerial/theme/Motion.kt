@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -40,6 +41,9 @@ fun Modifier.reveal(index: Int, trigger: Any?): Modifier = composed {
     }
     graphicsLayer {
         alpha = progress.value
+        // Fades each part of the section by itself: as a whole it needs a buffer
+        // of its own, and a screen full of those at once is a lot for a TV's GPU.
+        compositingStrategy = CompositingStrategy.ModulateAlpha
         if (style == Reveal.Slide) translationX = -(1f - progress.value) * slide
         else translationY = (1f - progress.value) * rise
     }

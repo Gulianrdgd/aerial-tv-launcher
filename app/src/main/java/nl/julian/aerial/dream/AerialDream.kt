@@ -34,6 +34,7 @@ import nl.julian.aerial.ui.Ambient
 import nl.julian.aerial.ui.NightDim
 import nl.julian.aerial.wallpaper.Aerial
 import nl.julian.aerial.wallpaper.AerialBackground
+import nl.julian.aerial.wallpaper.LastLook
 
 /**
  * Aerial as the TV's system screensaver, so the aerials also show over
@@ -103,7 +104,7 @@ private fun DreamScreen() {
             onClip = { clip = it },
         )
         Seasonal(cfg)
-        AerialTheme(if (cfg.themeSource == ThemeSource.Fixed) cfg.themeColor else seed, cfg.textSize / 100f, cfg.highContrast, cfg.themeSource == ThemeSource.Mono, cfg.fontWeight) {
+        AerialTheme(if (cfg.themeSource == ThemeSource.Fixed) cfg.themeColor else seed ?: LastLook.seed, cfg.textSize / 100f, cfg.highContrast, cfg.themeSource == ThemeSource.Mono, cfg.fontWeight) {
             Ambient(clip, weather, media, cfg.clockFormat, visible = true, info = cfg.ambientInfo, showPlaces = cfg.showPlaces, shiftText = cfg.shiftText, face = cfg.ambientClockFace)
         }
         NightDim(cfg, weather?.sun.orEmpty())

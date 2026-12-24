@@ -129,6 +129,7 @@ import nl.julian.aerial.data.NowPlaying
 import nl.julian.aerial.data.NowPlayingRepository
 import nl.julian.aerial.data.Weather
 import nl.julian.aerial.data.WeatherDetails
+import nl.julian.aerial.data.WatchNextItem
 import nl.julian.aerial.data.Scenery
 import nl.julian.aerial.data.WeatherRepository
 import nl.julian.aerial.data.arrange
@@ -153,6 +154,7 @@ import nl.julian.aerial.ui.widgets.WidgetBand
 import nl.julian.aerial.ui.widgets.startSafely
 import nl.julian.aerial.wallpaper.Aerial
 import nl.julian.aerial.wallpaper.AerialBackground
+import nl.julian.aerial.wallpaper.LastLook
 
 
 @Composable
@@ -176,7 +178,11 @@ fun HomeScreen(
     }
     val apps by produceState(AppRepository.memoryCache, rescanTick) {
         // Cold start: the grid from the last scan first, then the scan checks it.
-        if (value == null) value = AppRepository.saved(context.applicationContext)
+        if (value == null) {
+            value = AppRepository.saved(context.applicationContext)
+            // It asks the package manager about every app: not while the home screen comes in.
+            if (value != null) delay(SCAN_DELAY_MS)
+        }
         value = withContext(Dispatchers.Default) { AppRepository.scan(context.applicationContext) }
     }
     val store = remember { ConfigStore.get(context) }
@@ -189,7 +195,7 @@ fun HomeScreen(
 
     var seed by remember { mutableStateOf<Int?>(null) }
     var clip by remember { mutableStateOf<Aerial?>(null) }
-    val themeSeed = if (config?.themeSource == ThemeSource.Fixed) config?.themeColor else seed
+    val themeSeed = if (config?.themeSource == ThemeSource.Fixed) config?.themeColor else seed ?: LastLook.seed
     val frost = remember { Frost() }
     val frostScope = rememberCoroutineScope()
     val haze = rememberScrollState().let { remember { HazeState(it) } }
@@ -225,7 +231,7 @@ fun HomeScreen(
                 val a = apps
                 val c = config
                 if (a != null && c != null) CompositionLocalProvider(LocalFrost provides frost.takeIf { c.glass != Glass.Tinted }, LocalReveal provides c.reveal, LocalPanelAlpha provides c.panelOpacity / 100f, LocalRoundness provides c.roundness / 100f) {
-                    HomeContent(a, c, store, homeTick, revealTick, clipMenuTick, inputsTick, clip, media, weather, onStartScreensaver, onPictureOff, kidsApp, onKidsApp, haze)
+                    HomeContent(a, c, store, homeTick, revealTick, clipMenuTick, inputsTick, { clip }, media, weather, onStartScreensaver, onPictureOff, kidsApp, onKidsApp, haze)
                 }
             }
         }
@@ -261,7 +267,8 @@ private fun HomeContent(
     clipMenuTick: Int,
     /** Bumped when the remote's Input button opens the inputs panel. */
     inputsTick: Int,
-    clip: Aerial?,
+    /** Read only where it's needed: a new clip doesn't recompose the home screen. */
+    clip: () -> Aerial?,
     media: NowPlaying?,
     weather: Weather?,
     onStartScreensaver: () -> Unit,
@@ -300,7 +307,7 @@ private fun HomeContent(
     val shelf by remember(config.topShelf, listingsAccess) {
         if (config.topShelf && listingsAccess) ShelfRepository.programs(context.applicationContext) else emptyFlow()
     }.collectAsStateWithLifecycle(emptyMap())
-    LaunchedEffect(clipMenuTick) { if (clipMenuTick > 0 && clip != null) clipOpen = true }
+    LaunchedEffect(clipMenuTick) { if (clipMenuTick > 0 && clip() != null) clipOpen = true }
     val railFocus = remember { RailFocus() }
     /** Where focus goes back to when the open panel closes. */
     var returnFocus by remember { mutableStateOf<FocusRequester?>(null) }
@@ -545,7 +552,7 @@ private fun HomeContent(
             nameOnFocus = true,
             modifier = modifier
                 .onGloballyPositioned { tileBounds[app.pkg] = it.boundsInRoot() }
-                .then(if (inDock) Modifier.onFocusChanged { if (it.isFocused) shelfPkg = app.pkg } else Modifier)
+                .then(if (inDock) Modifier.onFocusChanged { if (it.isFocused && config.topShelf) shelfPkg = app.pkg } else Modifier)
                 .focusRequester(requester(app.pkg))
                 .then(if (isMoving) Modifier.moveKeys(inDock, perRow, onMove = { move(app.pkg, it) }, onDone = { moving = null }) else Modifier),
         )
@@ -614,17 +621,9 @@ private fun HomeContent(
         // Keyed, so a section coming or going above the focused one doesn't rebuild it and lose focus.
         shown.forEachIndexed { index, section -> key(section) { when (section) {
         HomeSection.Dock -> key("dock") {
-            val shelfApp = home.dock.firstOrNull { it.pkg == shelfPkg } ?: home.dock.firstOrNull()
-            val withShelf = config.topShelf && !config.kidsMode && shelfApp != null
-            val picks = if (withShelf) shelf[shelfApp?.pkg].orEmpty() else emptyList()
-            var shelfHeight by remember { mutableIntStateOf(0) }
-            // Only with the shelf at the top is there open aerial to leave clear.
-            val open = if (withShelf && picks.isEmpty() && index == 0) shelfHeight else 0
-            SideEffect { haze.emptyShelf = open }
-            DisposableEffect(Unit) { onDispose { haze.emptyShelf = 0 } }
-            if (withShelf) TopShelf(
-                shelfApp.label, picks, SECTION_TILE_RADIUS,
-                Modifier.then(scrollTopOnFocus).onSizeChanged { shelfHeight = it.height }.reveal(index + 1, revealTick),
+            if (config.topShelf && !config.kidsMode) DockShelf(
+                home.dock, { shelfPkg }, { shelf }, haze, atTop = index == 0,
+                Modifier.then(scrollTopOnFocus).reveal(index + 1, revealTick),
             )
             Section(Modifier.then(scrollTopOnFocus).reveal(index + 1, revealTick)) {
                 TileRow(home.dock, perRow, firstFocus = dockFocus, wrap = moving == null) { app, m -> tile(app, m, true) }
@@ -829,19 +828,21 @@ private fun HomeContent(
         onDismiss = { searchOpen = false },
     )
     if (weatherOpen) weather?.let { WeatherPanel(it, config.weatherDetails, onDismiss = { weatherOpen = false }) }
-    if (clipOpen && clip != null) ClipPanel(
-        clip,
-        favourite = clip.uri in config.favourites,
-        onFavourite = {
-            update { it.copy(favourites = if (clip.uri in it.favourites) it.favourites - clip.uri else it.favourites + clip.uri) }
-            clipOpen = false
-        },
-        onSkip = {
-            update { it.copy(skipped = it.skipped + clip.uri, favourites = it.favourites - clip.uri) }
-            clipOpen = false
-        },
-        onDismiss = { clipOpen = false },
-    )
+    if (clipOpen) clip()?.let { shown ->
+        ClipPanel(
+            shown,
+            favourite = shown.uri in config.favourites,
+            onFavourite = {
+                update { it.copy(favourites = if (shown.uri in it.favourites) it.favourites - shown.uri else it.favourites + shown.uri) }
+                clipOpen = false
+            },
+            onSkip = {
+                update { it.copy(skipped = it.skipped + shown.uri, favourites = it.favourites - shown.uri) }
+                clipOpen = false
+            },
+            onDismiss = { clipOpen = false },
+        )
+    }
     opening?.let { (app, from) ->
         LaunchZoom(app, from, config.launchAnimation.ms) {
             AppRepository.launchIntent(context, app.pkg)?.let { context.startSafely(it) }
@@ -877,6 +878,25 @@ private fun HomeContent(
             onDismiss = { notificationsOpen = false },
         )
     }
+}
+
+/**
+ * The Top Shelf for the app focused last in the dock. On its own, so a step
+ * along the dock recomposes the shelf and not the whole home screen.
+ */
+@Composable
+private fun DockShelf(
+    dock: List<AppEntry>, focused: () -> String?, programs: () -> Map<String, List<WatchNextItem>>,
+    haze: HazeState, atTop: Boolean, modifier: Modifier,
+) {
+    val app = dock.firstOrNull { it.pkg == focused() } ?: dock.firstOrNull() ?: return
+    val picks = programs()[app.pkg].orEmpty()
+    var height by remember { mutableIntStateOf(0) }
+    // Only with the shelf at the top is there open aerial to leave clear.
+    val open = if (picks.isEmpty() && atTop) height else 0
+    SideEffect { haze.emptyShelf = open }
+    DisposableEffect(Unit) { onDispose { haze.emptyShelf = 0 } }
+    TopShelf(app.label, picks, SECTION_TILE_RADIUS, modifier.onSizeChanged { height = it.height })
 }
 
 /** Scrolls only as far as needed to show the focused item with [margin] around it. */
@@ -951,6 +971,9 @@ private fun TileRow(
         repeat(columns - apps.size) { EmptyTileSlot(Modifier.weight(1f)) }
     }
 }
+
+/** After a cold start with a saved app list, how long the check for changed apps waits. */
+private const val SCAN_DELAY_MS = 3_000L
 
 /** Sleep timer steps, in minutes. */
 private val SLEEP_STEPS = listOf(30, 60, 90)

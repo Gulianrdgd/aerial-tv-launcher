@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -101,12 +102,19 @@ fun WatchNextRow(
     val itemsFlow = remember(hasAccess) {
         if (hasAccess) WatchNextRepository.items(context.applicationContext) else emptyFlow()
     }
-    val all by itemsFlow.collectAsStateWithLifecycle(emptyList())
-    val items = all.filter { it.pkg !in hiddenApps }
+    // Null until the list has been read.
+    val all by itemsFlow.collectAsStateWithLifecycle(null)
+    val items = remember(all, hiddenApps) { all?.filter { it.pkg !in hiddenApps } }
 
     when {
         !hasAccess -> Section(modifier, title = TITLE) {
             AccessPill(onClick = { askAccess.launch(WatchNextRepository.PERMISSION) }, modifier = Modifier)
+        }
+        // Not read yet: keep the row's place, so the rows below don't jump when it comes in.
+        items == null -> Section(modifier, title = TITLE) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height((maxWidth - TILE_GAP * (VISIBLE_CARDS - 1)) / VISIBLE_CARDS * 9 / 16))
+            }
         }
         // Empty: say why, so the row doesn't look broken.
         items.isEmpty() -> Section(modifier, title = TITLE) {
@@ -177,7 +185,7 @@ internal fun WatchNextCard(
             model = item.imageUri,
             // The title is read from the text below; only artwork without text carries it (the Top Shelf).
             contentDescription = if (plain && loaded) item.title else null,
-            onSuccess = { loaded = true },
+            onSuccess = { if (plain) loaded = true },
             contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
             // A logo is a badge in the corner, above the title, like in a channel guide.
             alignment = if (logo) Alignment.CenterStart else Alignment.Center,

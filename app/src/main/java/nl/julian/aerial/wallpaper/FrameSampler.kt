@@ -29,14 +29,7 @@ object FrameSampler {
      * but smooth: a tiny copy stretched that far shows its pixels as blocks.
      */
     suspend fun frost(view: SurfaceView, detail: Int): Bitmap? {
-        if (!view.holder.surface.isValid) return null
-        val bmp = Bitmap.createBitmap(FROST_W, FROST_H, Bitmap.Config.ARGB_8888)
-        val ok = suspendCancellableCoroutine { cont ->
-            runCatching {
-                PixelCopy.request(view, bmp, { result -> cont.resume(result == PixelCopy.SUCCESS) }, main)
-            }.onFailure { cont.resume(false) }
-        }
-        if (!ok) return null.also { bmp.recycle() }
+        val bmp = grab(view, FROST_W, FROST_H) ?: return null
         return withContext(Dispatchers.Default) {
             val pixels = IntArray(FROST_W * FROST_H)
             bmp.getPixels(pixels, 0, FROST_W, 0, 0, FROST_W, FROST_H)
@@ -47,20 +40,26 @@ object FrameSampler {
     }
 
     suspend fun seed(view: SurfaceView): Int? {
-        if (!view.holder.surface.isValid) return null
-        val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
-        val ok = suspendCancellableCoroutine { cont ->
-            runCatching {
-                PixelCopy.request(view, bmp, { result -> cont.resume(result == PixelCopy.SUCCESS) }, main)
-            }.onFailure { cont.resume(false) }
-        }
-        if (!ok) return null.also { bmp.recycle() }
+        val bmp = grab(view, W, H) ?: return null
         return withContext(Dispatchers.Default) {
             val pixels = IntArray(W * H)
             bmp.getPixels(pixels, 0, W, 0, 0, W, H)
             bmp.recycle()
             Score.score(QuantizerCelebi.quantize(pixels, 64)).firstOrNull()
         }
+    }
+
+    /** The picture on screen now, at [w] x [h], or null if the copy failed. */
+    suspend fun grab(view: SurfaceView, w: Int, h: Int): Bitmap? {
+        if (!view.holder.surface.isValid) return null
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val ok = suspendCancellableCoroutine { cont ->
+            runCatching {
+                PixelCopy.request(view, bmp, { result -> cont.resume(result == PixelCopy.SUCCESS) }, main)
+            }.onFailure { cont.resume(false) }
+        }
+        if (!ok) return null.also { bmp.recycle() }
+        return bmp
     }
 
     /** Three box blurs in each direction: close to a Gaussian, and cheap at this size. */

@@ -6,6 +6,7 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.PorterDuff
 import android.graphics.Shader
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
@@ -17,36 +18,56 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import nl.julian.aerial.theme.FluidEasing
 import nl.julian.aerial.theme.Frost
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import nl.julian.aerial.theme.LocalSurfaces
+import nl.julian.aerial.wallpaper.LastLook
+import kotlin.math.roundToInt
 
 /**
  * Fallback backdrop (no aerial yet, or offline): near-black with slow-glowing
- * dusk orbs, the same palette as the app banner.
+ * dusk orbs, the same palette as the app banner. [alpha] is read while drawing.
+ *
+ * Painted once, small, and stretched: it's nothing but soft gradients, and as
+ * four full-screen blends it slowed down every frame until the aerial was in.
+ * After a cold start it's the still of the last aerial instead, if there is one.
  */
 @Composable
-fun AmbientBackdrop(modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxSize().background(Color(0xFF07080F))) {
+fun AmbientBackdrop(alpha: () -> Float = { 1f }) {
+    Spacer(Modifier.fillMaxSize().drawBehind {
+        drawImage(LastLook.still ?: Orbs, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = alpha())
+    })
+}
+
+private val Orbs by lazy {
+    val image = ImageBitmap(320, 180)
+    val size = Size(320f, 180f)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), size) {
         fun orb(cx: Float, cy: Float, r: Float, c: Color) = drawCircle(
             Brush.radialGradient(listOf(c, Color.Transparent), Offset(cx, cy), r),
             radius = r, center = Offset(cx, cy),
         )
+        drawRect(Color(0xFF07080F))
         orb(size.width * 0.18f, size.height * 0.85f, size.width * 0.55f, Color(0x66E8A36B))
         orb(size.width * 0.82f, size.height * 0.20f, size.width * 0.50f, Color(0x556B4E8C))
         orb(size.width * 0.50f, size.height * 0.05f, size.width * 0.40f, Color(0x442A3A80))
     }
+    image
 }
 
 /** What the [Haze] follows on the home screen. */
@@ -71,9 +92,10 @@ private val FADE_IN = 140.dp
  */
 @Composable
 fun Haze(state: HazeState, depth: Float, frost: Frost?, modifier: Modifier = Modifier) {
-    val tint = LocalSurfaces.current.lowest
+    val shade = animateColorAsState(LocalSurfaces.current.lowest, tween(1600, easing = FluidEasing), label = "tint")
     val shelf = animateFloatAsState(state.emptyShelf.toFloat(), tween(500, easing = FluidEasing), label = "shelf")
     Spacer(modifier.fillMaxSize().drawBehind {
+        val tint = shade.value
         val scrolled = state.scroll.value
         val rows = ROWS_TOP.toPx() + shelf.value - scrolled
         val start = rows - FADE_IN.toPx()

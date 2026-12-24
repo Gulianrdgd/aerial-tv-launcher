@@ -3,13 +3,15 @@ package nl.julian.aerial.theme
 import com.materialkolor.scheme.SchemeMonochrome
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.tv.material3.ColorScheme
 import androidx.tv.material3.MaterialTheme
@@ -18,6 +20,8 @@ import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.dynamiccolor.MaterialDynamicColors
 import com.materialkolor.hct.Hct
 import com.materialkolor.scheme.SchemeTonalSpot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Used until the first aerial frame has been sampled: a dusk blue. */
 private const val DEFAULT_SEED = 0xFF4A5BA8.toInt()
@@ -86,14 +90,11 @@ fun seedsSimilar(a: Int, b: Int): Boolean {
     return dh < 10 && Math.abs(x.chroma - y.chroma) < 8
 }
 
-private val ColorShift = tween<Color>(durationMillis = 1600, easing = FluidEasing)
-
-@Composable
-private fun Color.drift(): Color = animateColorAsState(this, ColorShift, label = "role").value
-
 /**
- * Material 3 theme whose colours come from the playing aerial ([seed]) and
- * drift slowly from one scheme to the next.
+ * Material 3 theme whose colours come from the playing aerial ([seed]). A new
+ * scheme is applied at once: fading to it recomposed every tile on every frame
+ * for 1.6 seconds, just as the first aerial came up. Only the [Haze][nl.julian.aerial.ui.Haze],
+ * the largest area it colours, fades, as that's a redraw.
  */
 @Composable
 fun AerialTheme(
@@ -108,29 +109,19 @@ fun AerialTheme(
     weightDelta: Int = 0,
     content: @Composable () -> Unit,
 ) {
-    val (target, surfaces) = remember(seed, mono) { schemeFromSeed(seed ?: DEFAULT_SEED, mono) }
-    val scheme = target.copy(
-        primary = target.primary.drift(), onPrimary = target.onPrimary.drift(),
-        primaryContainer = target.primaryContainer.drift(), onPrimaryContainer = target.onPrimaryContainer.drift(),
-        secondary = target.secondary.drift(), onSecondary = target.onSecondary.drift(),
-        secondaryContainer = target.secondaryContainer.drift(), onSecondaryContainer = target.onSecondaryContainer.drift(),
-        tertiary = target.tertiary.drift(), onTertiary = target.onTertiary.drift(),
-        tertiaryContainer = target.tertiaryContainer.drift(), onTertiaryContainer = target.onTertiaryContainer.drift(),
-        surface = target.surface.drift(), onSurface = target.onSurface.drift(),
-        surfaceVariant = target.surfaceVariant.drift(),
-        onSurfaceVariant = (if (highContrast) target.onSurface else target.onSurfaceVariant).drift(),
-        inverseSurface = target.inverseSurface.drift(), inverseOnSurface = target.inverseOnSurface.drift(),
-        border = target.border.drift(), borderVariant = target.borderVariant.drift(),
-    )
-    val drifted = SurfaceContainers(
-        surfaces.lowest.drift(), surfaces.low.drift(), surfaces.default.drift(),
-        surfaces.high.drift(), surfaces.highest.drift(),
-    )
+    val key = (seed ?: DEFAULT_SEED) to mono
+    var colours by remember { mutableStateOf(key to schemeFromSeed(key.first, mono)) }
+    LaunchedEffect(key) {
+        // Working out a scheme takes a slow TV a few frames: in the background.
+        if (colours.first != key) colours = key to withContext(Dispatchers.Default) { schemeFromSeed(key.first, mono) }
+    }
+    val (target, surfaces) = colours.second
+    val scheme = remember(target, highContrast) { if (highContrast) target.copy(onSurfaceVariant = target.onSurface) else target }
     val typography = remember(weightDelta) { AerialTypography.withWeight(weightDelta) }
     MaterialTheme(colorScheme = scheme, typography = typography, shapes = AerialShapes) {
         val density = LocalDensity.current
         CompositionLocalProvider(
-            LocalSurfaces provides drifted,
+            LocalSurfaces provides surfaces,
             LocalDensity provides Density(density.density, density.fontScale * textScale),
             content = content,
         )

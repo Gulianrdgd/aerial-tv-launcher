@@ -7,17 +7,24 @@ import android.view.Display
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import nl.julian.aerial.data.VideoQuality
 import okhttp3.OkHttpClient
 import java.io.File
 import java.net.Socket
 import java.security.KeyStore
 import java.security.cert.X509Certificate
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLSocket
@@ -30,6 +37,8 @@ import javax.net.ssl.X509ExtendedTrustManager
  * least recently played clips are evicted first.
  */
 private const val CACHE_BYTES = 300L * 1024 * 1024
+/** How much of the next clip is fetched ahead: some 15 seconds of 4K, and the clip on screen still fits in the cache. */
+private const val PREFETCH_BYTES = 40L * 1024 * 1024
 
 /**
  * Network + disk-cache plumbing for aerials. Every read goes through one
@@ -40,7 +49,8 @@ private const val CACHE_BYTES = 300L * 1024 * 1024
 object AerialMedia {
     /**
      * [VideoQuality.Auto] → 4K HDR on a 4K HDR10 screen, 4K on a 4K screen,
-     * else 1080p; 4K also needs a decoder for 2160p HEVC.
+     * else 1080p; 4K also needs a decoder for 2160p HEVC. Asking the TV for its
+     * decoders is slow: call off the main thread.
      */
     fun resolve(context: Context, quality: VideoQuality): VideoQuality {
         if (quality != VideoQuality.Auto) return quality
@@ -120,11 +130,35 @@ object AerialMedia {
 
     private const val INSECURE_HOST = "sylvan.apple.com"
 
-    fun dataSourceFactory(context: Context): CacheDataSource.Factory =
+    /** Bytes downloaded so far: tells a slow connection from a dead one. */
+    val downloaded = AtomicLong()
+
+    /** Adds what a data source reads to [downloaded]. */
+    val counter = object : TransferListener {
+        override fun onTransferInitializing(source: DataSource, spec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferStart(source: DataSource, spec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferEnd(source: DataSource, spec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onBytesTransferred(source: DataSource, spec: DataSpec, isNetwork: Boolean, bytes: Int) {
+            downloaded.addAndGet(bytes.toLong())
+        }
+    }
+
+    /** Opens the cache only when the player's own thread first asks for data: that reads the disk. */
+    fun dataSourceFactory(context: Context) = DataSource.Factory { cacheSource(context) }
+
+    private fun cacheSource(context: Context): CacheDataSource =
         CacheDataSource.Factory()
             .setCache(cache(context))
-            .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(http))
+            .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(http).setTransferListener(counter))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            .createDataSource()
+
+    /** Downloads the start of [uri] into the cache, so it plays at once when its turn comes. */
+    suspend fun prefetch(context: Context, uri: String) {
+        val spec = DataSpec.Builder().setUri(uri).setLength(PREFETCH_BYTES).build()
+        // Being cancelled interrupts the download; a failed one is tried again when the clip plays.
+        runInterruptible(Dispatchers.IO) { runCatching { CacheWriter(cacheSource(context), spec, null, null).cache() } }
+    }
 
     fun isFullyCached(context: Context, uri: String): Boolean {
         val c = cache(context)
