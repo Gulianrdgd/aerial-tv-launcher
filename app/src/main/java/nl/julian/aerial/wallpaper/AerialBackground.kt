@@ -69,6 +69,9 @@ import java.time.LocalTime
 import nl.julian.aerial.theme.FluidEasing
 import nl.julian.aerial.theme.seedsSimilar
 import nl.julian.aerial.ui.AmbientBackdrop
+import nl.julian.aerial.ui.Snow
+import nl.julian.aerial.ui.SnowOnPhoto
+import nl.julian.aerial.ui.snowing
 
 /** No frame and nothing downloaded within this window = a dead stream; skip it. */
 private const val STALL_MS = 8_000L
@@ -408,6 +411,9 @@ fun AerialBackground(
             factory = { SurfaceView(it).also { v -> surfaceView = v } },
             update = { view -> player?.setVideoSurfaceView(view) },
         )
+        // Before the layers below: its surface cuts through whatever is drawn before it.
+        val snowing = config.snowing()
+        if (snowing && photo == null) Snow()
         photo?.let { shown ->
             // A slow push-in, so a still doesn't look frozen.
             val zoom = remember(shown) { Animatable(1f) }
@@ -427,6 +433,7 @@ fun AerialBackground(
                     .blur(photoBlurDp(config.pictureBlur).dp),
             )
         }
+        if (snowing && photo != null) SnowOnPhoto()
         // Gone entirely once the clip is fully up, not just transparent: a
         // full-screen layer costs fill rate on every frame, seen or not.
         val covered by remember { derivedStateOf { reveal.value >= 1f } }

@@ -2,6 +2,7 @@ package nl.julian.aerial.data
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -30,7 +31,7 @@ object UpdateCheck {
             val body = conn.inputStream.use { it.readBytes().decodeToString() }
             val latest = Json { ignoreUnknownKeys = true }.decodeFromString<Release>(body).tag_name.removePrefix("v")
             latest.takeIf { isNewer(it, mine) }
-        }.getOrNull()
+        }.onFailure { Log.w("Aerial", "update check: $it") }.getOrNull()
     }
 
     internal fun isNewer(a: String, b: String): Boolean {

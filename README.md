@@ -55,7 +55,7 @@ Aerial needs Android 8.0 or newer. Installing with adb from a computer is best, 
    The last line compiles Aerial, so it runs at full speed straight away.
 3. Give it [notification access](#permissions).
 
-To update, run the same commands again. Your settings stay.
+To update, open Settings › System on the TV: when there is a new version, it's at the top, and selecting it downloads and installs it. Or run the same commands again. Your settings stay.
 
 ### Without a computer
 

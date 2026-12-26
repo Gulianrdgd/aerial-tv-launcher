@@ -1,0 +1,2 @@
+Snow no longer slows down the home screen: it falls on a layer of its own.
+Updates from Settings: select "Aerial … is out" and Aerial downloads the new version, then Android asks to install it.

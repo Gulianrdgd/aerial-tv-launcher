@@ -42,6 +42,7 @@ import nl.julian.aerial.data.ThemeSource
 import android.net.Uri
 import androidx.compose.runtime.produceState
 import nl.julian.aerial.data.UpdateCheck
+import nl.julian.aerial.data.UpdateInstall
 import nl.julian.aerial.data.toggleGuestMode
 import nl.julian.aerial.data.Backup
 import android.content.Intent
@@ -175,6 +176,8 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
     }
     fun action(icon: Int, title: String, value: String? = null, onClick: () -> Unit) = SettingItem.Action(icon, title, value, onClick)
 
+    var updateNote by remember { mutableStateOf<String?>(null) }
+    var updating by remember { mutableStateOf(false) }
     val newVersion by produceState<String?>(null, config.updateCheck) {
         value = if (config.updateCheck) UpdateCheck.newer(context) else null
     }
@@ -195,8 +198,25 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
     val categories = listOf(
         SettingCategory(Symbols.Settings, "System", listOfNotNull(
             newVersion?.let { version ->
-                action(Symbols.Info, "Aerial $version is out", "Download it from ${UpdateCheck.PAGE.removePrefix("https://")}") {
-                    context.startSafely(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateCheck.PAGE)))
+                action(Symbols.Info, "Aerial $version is out", updateNote ?: "Select to download and install") {
+                    when {
+                        updating -> Unit
+                        !UpdateInstall.allowed(context) -> {
+                            // TVs without that screen: the page to download it from.
+                            val asked = runCatching { context.startActivity(UpdateInstall.permissionIntent(context)) }.isSuccess
+                            updateNote = if (asked) "Allow Aerial to install apps, then select this again"
+                            else "Download it from ${UpdateCheck.PAGE.removePrefix("https://")}"
+                        }
+                        else -> scope.launch {
+                            updating = true
+                            val ok = UpdateInstall.start(
+                                context, version, onProgress = { updateNote = "Downloading: $it%" },
+                                onFailed = { updateNote = "The update wasn't installed" },
+                            )
+                            updateNote = if (ok) null else "Couldn't download the update"
+                            updating = false
+                        }
+                    }
                 }
             },
             action(Symbols.Play, "When the TV turns on", startupLabel(config.startup, emptyList())) { startupOpen = true },
