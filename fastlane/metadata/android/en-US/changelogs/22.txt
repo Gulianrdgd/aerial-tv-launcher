@@ -1,0 +1,1 @@
+Light mode for TVs with little memory: no blur or snow, and the video waits until you stop pressing buttons. It also turns on when a TV keeps freezing. Quick presses are no longer lost, and more is kept on disk. New in System: Slow moments and Test versions.
