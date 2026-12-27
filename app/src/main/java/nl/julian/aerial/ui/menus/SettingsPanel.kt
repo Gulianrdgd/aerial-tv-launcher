@@ -81,6 +81,7 @@ import nl.julian.aerial.ui.Text
 import kotlinx.coroutines.launch
 import nl.julian.aerial.data.ConfigStore
 import nl.julian.aerial.data.LauncherConfig
+import nl.julian.aerial.data.LightMode
 import nl.julian.aerial.data.NowPlayingRepository
 import nl.julian.aerial.data.NightMode
 import nl.julian.aerial.data.OwnMedia
@@ -239,6 +240,10 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
             action(Symbols.Computer, "Set up without a computer", "Notification access, Remote buttons, Home app and speed, over network debugging") { selfAdbOpen = true },
             action(Symbols.Storage, "Earlier settings", "Go back to how Aerial was on an earlier day") { historyOpen = true },
             toggle(Symbols.Hide, "Hide from recent apps", config.hideFromRecents) { it.copy(hideFromRecents = !it.hideFromRecents) },
+            choice(
+                Symbols.Speed, "Light mode", config.lightMode, LightMode.entries, { it.label },
+                "For TVs with 2 GB of memory or less: the aerial plays once you put the remote down, without blur, frosted glass or snow",
+            ) { c, v -> c.copy(lightMode = v) },
             toggle(Symbols.Home, "Keep Aerial in memory", config.keepInMemory, "Home opens at once after other apps, for a little memory") { it.copy(keepInMemory = !it.keepInMemory) },
             toggle(Symbols.Home, "Warn when Aerial isn't Home", config.homeWarning) { it.copy(homeWarning = !it.homeWarning) },
         )),

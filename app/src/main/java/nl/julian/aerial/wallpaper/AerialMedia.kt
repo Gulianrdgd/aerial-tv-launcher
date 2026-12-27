@@ -31,12 +31,19 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509ExtendedTrustManager
 
+/** The most the clips may take, on a TV with room to spare (an Apple clip is ≈200 MB). */
+private const val CACHE_MAX_BYTES = 2_000L * 1024 * 1024
+private const val CACHE_MIN_BYTES = 100L * 1024 * 1024
+/** Once a few clips are on disk, how often a new one is downloaded; in between those play again. */
+private const val NEW_CLIP_EVERY_MS = 30 * 60_000L
+
 /**
- * Room for the last one or two clips (an Apple clip is ≈200 MB): enough
- * for an instant, offline-capable start, without eating TV storage. The
- * least recently played clips are evicted first.
+ * Room for clips: half of what the TV has free, counting the [used] bytes they
+ * take already. A clip from disk saves the TV a download and its decryption.
+ * The least recently played ones are evicted first.
  */
-private const val CACHE_BYTES = 300L * 1024 * 1024
+internal fun cacheBytes(free: Long, used: Long): Long = ((free + used) / 2).coerceIn(CACHE_MIN_BYTES, CACHE_MAX_BYTES)
+
 /** How much of the next clip is fetched ahead: some 15 seconds of 4K, and the clip on screen still fits in the cache. */
 private const val PREFETCH_BYTES = 40L * 1024 * 1024
 
@@ -71,16 +78,31 @@ object AerialMedia {
         }
     }
 
-
     @Volatile
     private var cache: SimpleCache? = null
 
     fun cache(context: Context): SimpleCache = cache ?: synchronized(this) {
-        cache ?: SimpleCache(
-            File(context.applicationContext.cacheDir, "aerials"),
-            LeastRecentlyUsedCacheEvictor(CACHE_BYTES),
-            StandaloneDatabaseProvider(context.applicationContext),
-        ).also { cache = it }
+        cache ?: run {
+            val dir = File(context.applicationContext.cacheDir, "aerials")
+            val used = dir.walk().filter { it.isFile }.sumOf { it.length() }
+            SimpleCache(
+                dir,
+                LeastRecentlyUsedCacheEvictor(cacheBytes(context.cacheDir.usableSpace, used)),
+                StandaloneDatabaseProvider(context.applicationContext),
+            )
+        }.also { cache = it }
+    }
+
+    /**
+     * Whether it's time to download a new clip; true once every [NEW_CLIP_EVERY_MS].
+     * Kept as a file's date: a small TV closes Aerial often. Call off the main thread.
+     */
+    @Synchronized
+    fun newClipDue(context: Context): Boolean {
+        val mark = File(context.cacheDir, "last-new-clip")
+        if (System.currentTimeMillis() - mark.lastModified() in 0 until NEW_CLIP_EVERY_MS) return false
+        runCatching { mark.writeText("") }
+        return true
     }
 
     /**

@@ -14,9 +14,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.serialization.Serializable
 import java.net.URLDecoder
 
 @Immutable
+@Serializable
 data class WatchNextItem(
     val id: Long,
     val pkg: String?,
@@ -39,14 +41,16 @@ object WatchNextRepository {
         context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(LEGACY_PERMISSION) == PackageManager.PERMISSION_GRANTED
 
-    /** Live list, newest engagement first. Re-queries whenever any app updates it. */
+    /** Live list, newest engagement first; the last one at once. Re-queries whenever any app updates it. */
     fun items(context: Context): Flow<List<WatchNextItem>> = callbackFlow {
         val resolver = context.contentResolver
+        fun fresh() = query(context).also { SavedRows.save(context, "watch-next", it) }
         // No handler: onChange comes on a binder thread, so the re-query stays off the main thread.
         val observer = object : ContentObserver(null) {
-            override fun onChange(selfChange: Boolean) { trySend(query(context)) }
+            override fun onChange(selfChange: Boolean) { trySend(fresh()) }
         }
-        trySend(query(context))
+        if (hasAccess(context)) SavedRows.read(context, "watch-next")?.let { trySend(it) }
+        trySend(fresh())
         runCatching { resolver.registerContentObserver(WatchNextPrograms.CONTENT_URI, true, observer) }
         awaitClose { resolver.unregisterContentObserver(observer) }
     }.conflate().flowOn(Dispatchers.IO)

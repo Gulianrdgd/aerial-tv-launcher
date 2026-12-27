@@ -195,6 +195,8 @@ data class LauncherConfig(
     val hideFromRecents: Boolean = false,
     /** A foreground service, so the TV doesn't kill the launcher behind other apps (see KeepInMemoryService). */
     val keepInMemory: Boolean = false,
+    /** Holds back on what costs the TV the most (see [forLightMode]); automatic on TVs with 2 GB of memory or less. */
+    val lightMode: LightMode = LightMode.Auto,
     /** Font size multiplier, in percent. */
     val textSize: Int = 100,
     val highContrast: Boolean = false,

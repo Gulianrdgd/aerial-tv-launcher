@@ -581,5 +581,7 @@
   "No account, no ads and no analytics. Signing in to Plex goes through plex.tv, and every server above sees your IP address": "Sin cuenta, sin anuncios y sin analíticas. El inicio de sesión en Plex pasa por plex.tv, y cada servidor de arriba ve tu dirección IP",
   "{0} · remove them in Settings > Aerials": "{0} · quítalos en Ajustes > Aerials",
   "Off · some TVs also have Wireless debugging, which Aerial can't check": "No · algunas TV también tienen depuración inalámbrica, que Aerial no puede comprobar",
-  "Couldn't reach the TV's debugging": "No se pudo conectar con la depuración de la TV"
+  "Couldn't reach the TV's debugging": "No se pudo conectar con la depuración de la TV",
+  "Light mode": "Modo ligero",
+  "For TVs with 2 GB of memory or less: the aerial plays once you put the remote down, without blur, frosted glass or snow": "Para TV con 2 GB de memoria o menos: el vídeo empieza cuando dejas el mando, sin desenfoque, cristal esmerilado ni nieve"
 }

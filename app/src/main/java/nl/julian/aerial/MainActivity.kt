@@ -59,6 +59,10 @@ class MainActivity : ComponentActivity() {
     private var keptInMemory: Boolean? = null
     /** A D-pad move hasn't been drawn yet (see dispatchKeyEvent). */
     private var moveDrawPending = false
+    /** Presses that came in meanwhile, one played per drawn frame. */
+    private val waitingMoves = ArrayDeque<KeyEvent>()
+    /** The remote hasn't been touched for [AT_REST_MS]: in light mode the aerial plays only then. */
+    private val atRest = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,6 +93,7 @@ class MainActivity : ComponentActivity() {
                 onPictureOff = { pictureOff.value = true },
                 kidsApp = kidsApp.value,
                 onKidsApp = { kidsApp.value = null },
+                atRest = { atRest.value },
             )
         }
 
@@ -121,6 +126,7 @@ class MainActivity : ComponentActivity() {
                 screensaverOnResume = false
                 lastInput = SystemClock.uptimeMillis()
                 while (true) {
+                    atRest.value = SystemClock.uptimeMillis() - lastInput >= AT_REST_MS
                     if (idleAfterMs <= 0) {
                         delay(1_000)
                         continue
@@ -137,13 +143,28 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         lastInput = SystemClock.uptimeMillis()
+        atRest.value = false
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in DPAD_KEYS) {
             // On a slow TV, presses and held-key repeats come in faster than it
             // can draw: they queue up and then all land at once, and focus
-            // skips ahead. So one move per drawn frame; the rest are dropped.
-            if (moveDrawPending) return true
+            // skips ahead. So one move per drawn frame. Repeats in between are
+            // dropped, but a press was meant: a few of those wait their turn.
+            if (moveDrawPending) {
+                if (event.repeatCount == 0 && waitingMoves.size < MAX_WAITING_MOVES) waitingMoves.add(KeyEvent(event))
+                return true
+            }
             moveDrawPending = true
-            Choreographer.getInstance().postFrameCallback { moveDrawPending = false }
+            Choreographer.getInstance().postFrameCallback {
+                moveDrawPending = false
+                waitingMoves.removeFirstOrNull()?.let(::dispatchKeyEvent)
+            }
+        } else if (event.action == KeyEvent.ACTION_DOWN) {
+            // OK (or Back) is for where those presses lead, so they go first.
+            while (waitingMoves.isNotEmpty()) {
+                val move = waitingMoves.removeFirst()
+                moveDrawPending = false
+                dispatchKeyEvent(move)
+            }
         }
         if (soundVolume > 0f && !idle.value && !pictureOff.value && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             val effect = when (event.keyCode) {
@@ -249,7 +270,14 @@ class MainActivity : ComponentActivity() {
         if (idle.value) idle.value = false else homeTick.intValue++
     }
 
+    override fun onPause() {
+        waitingMoves.clear()
+        super.onPause()
+    }
+
     companion object {
+        private const val AT_REST_MS = 15_000L
+        private const val MAX_WAITING_MOVES = 3
         const val EXTRA_OPEN_INPUTS = "nl.julian.aerial.OPEN_INPUTS"
         private const val EXTRA_KIDS_APP = "nl.julian.aerial.KIDS_APP"
         const val EXTRA_SCREENSAVER = "nl.julian.aerial.SCREENSAVER"

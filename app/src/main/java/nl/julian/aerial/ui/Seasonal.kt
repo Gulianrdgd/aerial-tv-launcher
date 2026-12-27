@@ -131,12 +131,12 @@ private class SnowView(context: Context) : SurfaceView(context), SurfaceHolder.C
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 
-    /** The surface is gone once this returns, so wait for a frame still being drawn. */
+    /** The surface is gone once this returns, so wait for a frame still being drawn; not long, this is the main thread. */
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         val worker = thread ?: return
         thread = null
         worker.quit()
-        worker.join()
+        worker.join(200)
     }
 
     private companion object {

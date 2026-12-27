@@ -125,6 +125,8 @@ import nl.julian.aerial.data.ClockFormat
 import nl.julian.aerial.data.ConfigStore
 import nl.julian.aerial.data.LauncherConfig
 import nl.julian.aerial.data.InputsRepository
+import nl.julian.aerial.data.forLightMode
+import nl.julian.aerial.data.isLight
 import nl.julian.aerial.data.NotificationsRepository
 import nl.julian.aerial.data.NowPlaying
 import nl.julian.aerial.data.NowPlayingRepository
@@ -172,6 +174,8 @@ fun HomeScreen(
     /** Kids mode: an app a remote shortcut or the start-up setting asked for; [onKidsApp] once it's dealt with. */
     kidsApp: String?,
     onKidsApp: () -> Unit,
+    /** Whether the remote hasn't been touched for a moment; a function, so a change only reaches the aerial. */
+    atRest: () -> Boolean,
 ) {
     val context = LocalContext.current
     var rescanTick by remember { mutableIntStateOf(0) }
@@ -188,7 +192,9 @@ fun HomeScreen(
         value = withContext(Dispatchers.Default) { AppRepository.scan(context.applicationContext) }
     }
     val store = remember { ConfigStore.get(context) }
-    val config by store.config.collectAsStateWithLifecycle(store.latest)
+    val saved by store.config.collectAsStateWithLifecycle(store.latest)
+    val light = remember(saved?.lightMode) { saved?.isLight(context) == true }
+    val config = remember(saved, light) { if (light) saved?.forLightMode() else saved }
     // "Fully drawn" in Android's log: how long a start takes until there is something to use.
     ReportDrawnWhen { apps != null && config != null }
 
@@ -227,6 +233,8 @@ fun HomeScreen(
             onClip = { clip = it },
             onFrame = { frostScope.launch { frost.show(it) } },
             sharp = idle,
+            light = light,
+            atRest = { idle || atRest() },
         )
         } ?: AmbientBackdrop()
         config?.let { Seasonal(it) }
@@ -235,8 +243,9 @@ fun HomeScreen(
                 Haze(haze, (config?.panelOpacity ?: 62) / 100f, frost.takeIf { config != null && config?.glass != Glass.Tinted })
                 val a = apps
                 val c = config
-                if (a != null && c != null) CompositionLocalProvider(LocalFrost provides frost.takeIf { c.glass != Glass.Tinted }, LocalReveal provides c.reveal, LocalPanelAlpha provides c.panelOpacity / 100f, LocalRoundness provides c.roundness / 100f) {
-                    HomeContent(a, c, store, homeTick, revealTick, clipMenuTick, inputsTick, { clip }, media, weather, onStartScreensaver, onPictureOff, kidsApp, onKidsApp, haze)
+                val stored = saved
+                if (a != null && c != null && stored != null) CompositionLocalProvider(LocalFrost provides frost.takeIf { c.glass != Glass.Tinted }, LocalReveal provides c.reveal, LocalPanelAlpha provides c.panelOpacity / 100f, LocalRoundness provides c.roundness / 100f) {
+                    HomeContent(a, stored, store, homeTick, revealTick, clipMenuTick, inputsTick, { clip }, media, weather, onStartScreensaver, onPictureOff, kidsApp, onKidsApp, haze)
                 }
             }
         }

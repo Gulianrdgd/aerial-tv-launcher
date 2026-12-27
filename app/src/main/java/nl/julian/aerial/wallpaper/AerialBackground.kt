@@ -27,6 +27,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -114,6 +115,10 @@ fun AerialBackground(
     onFrame: (ImageBitmap?) -> Unit = {},
     /** The screensaver: nothing on the picture to read, so it isn't blurred. */
     sharp: Boolean = false,
+    /** For a TV with little memory: a still until [atRest], then the video, which holds its picture while the remote is used. */
+    light: Boolean = false,
+    /** Whether the remote hasn't been touched for a moment. Only read in light mode. */
+    atRest: () -> Boolean = { true },
 ) {
     val context = LocalContext.current.applicationContext
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -214,10 +219,14 @@ fun AerialBackground(
         drawn = true
     }
 
+    val mayPlay by rememberUpdatedState { !light || atRest() }
+    /** Makes or releases the player for how things are now; set by the effect below. */
+    val refresh = remember { arrayOf({}) }
+
     // The hardware decoder is held only while the launcher is visible.
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     // A new player when the effects change: Media3 sets them up once, before the first clip.
-    DisposableEffect(lifecycleOwner, effects, drawn) {
+    DisposableEffect(lifecycleOwner, effects, drawn, light) {
         if (!drawn) return@DisposableEffect onDispose { }
         fun build(): ExoPlayer = ExoPlayer.Builder(context)
             .setRenderersFactory(DefaultRenderersFactory(context).setEnableDecoderFallback(true))
@@ -225,13 +234,16 @@ fun AerialBackground(
             // A muted wallpaper never seeks; the default 50 s buffer just pins RAM.
             .setLoadControl(
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(10_000, 15_000, 2_500, 5_000)
+                    .run { if (light) setBufferDurationsMs(5_000, 8_000, 1_500, 3_000) else setBufferDurationsMs(10_000, 15_000, 2_500, 5_000) }
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
             )
             // Media3 holds a wake lock during playback by default. A wallpaper
             // has no use for it, and it may keep a TV from going to standby.
             .setWakeMode(C.WAKE_MODE_NONE)
+            // Both hold up the main thread, so the whole home screen, when the TV is slow to let go of its decoder.
+            .setReleaseTimeoutMs(300)
+            .setDetachSurfaceTimeoutMs(500)
             .build().apply {
                 volume = 0f
                 // Muted anyway: don't decode or play out the audio at all, which
@@ -249,14 +261,18 @@ fun AerialBackground(
         // launcher started in standby: the player then failed clip after clip
         // without a network, and woke up with a lost decoder and a black picture.
         val power = context.getSystemService(PowerManager::class.java)
+        // Forgotten first: an error while it's released says nothing about the clip.
+        fun release() {
+            val old = player
+            player = null
+            old?.release()
+        }
         fun update() {
             val want = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && power?.isInteractive != false
-            if (want && player == null) player = build()
-            if (!want) {
-                player?.release()
-                player = null
-            }
+            if (want && player == null && mayPlay()) player = build()
+            if (!want) release()
         }
+        refresh[0] = ::update
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_STOP) update()
         }
@@ -273,8 +289,16 @@ fun AerialBackground(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             context.unregisterReceiver(screen)
-            player?.release()
-            player = null
+            refresh[0] = {}
+            release()
+        }
+    }
+
+    // Light mode: paused while the remote is used, so the picture stays and the decoder rests.
+    LaunchedEffect(player, light) {
+        snapshotFlow { mayPlay() }.collect { play ->
+            refresh[0]()
+            player?.playWhenReady = play
         }
     }
 
@@ -304,6 +328,7 @@ fun AerialBackground(
                 if (state == Player.STATE_ENDED) advance()
             }
             override fun onPlayerError(error: PlaybackException) {
+                if (player !== p) return
                 Log.w("Aerial", "play error ${error.errorCodeName}: ${current?.uri}")
                 if (error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED ||
                     error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED
@@ -356,13 +381,21 @@ fun AerialBackground(
         }
     }
 
-    // Near a clip's end, fetch the start of the next one, so it follows without a wait.
+    // Near a clip's end, choose the next one, mostly from disk, and fetch its start, so it follows without a wait.
     LaunchedEffect(player, current, stream, plays) {
         val p = player ?: return@LaunchedEffect
-        if (stream == null || current?.photo != false) return@LaunchedEffect
+        val clip = current
+        if (stream == null || clip == null) return@LaunchedEffect
         // The duration is negative until it's known.
-        while (p.duration <= 0 || p.duration - p.currentPosition > PREFETCH_MS) delay(5_000)
-        val next = liveQueue?.peek() ?: return@LaunchedEffect
+        while (!clip.photo && (p.duration <= 0 || p.duration - p.currentPosition > PREFETCH_MS)) delay(5_000)
+        val queued = liveQueue ?: return@LaunchedEffect
+        val onDisk = withContext(Dispatchers.IO) {
+            if (AerialMedia.newClipDue(context)) emptySet()
+            else queued.streamed.filterTo(mutableSetOf()) { AerialMedia.isFullyCached(context, it.stream(stream)) }
+        }
+        queued.replay(onDisk)
+        val next = queued.peek()
+        if (clip.photo) return@LaunchedEffect
         if (!next.photo && !next.local) AerialMedia.prefetch(context, next.stream(stream))
     }
 
@@ -371,7 +404,7 @@ fun AerialBackground(
         if (firstFrameGen == 0) return@LaunchedEffect
         failures = 0
         reveal.animateTo(1f, tween(1400, easing = FluidEasing))
-        LastLook.clearStill()
+        if (!light) LastLook.clearStill()
     }
 
     // Sample the picture once per clip (a re-theme recolours the whole UI,
@@ -393,6 +426,7 @@ fun AerialBackground(
         }
         // For the next cold start. Not of your own videos: guests would see it.
         val still = if (current?.local == false) FrameSampler.grab(view, STILL_W, STILL_H) else null
+        if (light) LastLook.show(still)
         withContext(Dispatchers.IO) { LastLook.saveStill(context, still) }
     }
 
@@ -430,7 +464,7 @@ fun AerialBackground(
         photo?.let { shown ->
             // A slow push-in, so a still doesn't look frozen.
             val zoom = remember(shown) { Animatable(1f) }
-            LaunchedEffect(shown) { zoom.animateTo(1.08f, tween(photoMs.toInt() + 1_000, easing = LinearEasing)) }
+            if (!light) LaunchedEffect(shown) { zoom.animateTo(1.08f, tween(photoMs.toInt() + 1_000, easing = LinearEasing)) }
             // Immich photos need the API key, sent as a header so it stays out of the URI (and out of backups).
             val model = if (immich != null && Immich.owns(immich, shown.uri)) {
                 ImageRequest.Builder(context).data(shown.uri)

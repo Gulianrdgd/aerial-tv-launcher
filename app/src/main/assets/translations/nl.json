@@ -581,5 +581,7 @@
   "No account, no ads and no analytics. Signing in to Plex goes through plex.tv, and every server above sees your IP address": "Geen account, geen advertenties en geen analytics. Inloggen bij Plex gaat via plex.tv, en elke server hierboven ziet je IP-adres",
   "{0} · remove them in Settings > Aerials": "{0} · verwijder ze bij Instellingen > Aerials",
   "Off · some TVs also have Wireless debugging, which Aerial can't check": "Uit · sommige tv's hebben ook Draadloze foutopsporing, en dat kan Aerial niet controleren",
-  "Couldn't reach the TV's debugging": "Kon de foutopsporing van de tv niet bereiken"
+  "Couldn't reach the TV's debugging": "Kon de foutopsporing van de tv niet bereiken",
+  "Light mode": "Lichte modus",
+  "For TVs with 2 GB of memory or less: the aerial plays once you put the remote down, without blur, frosted glass or snow": "Voor tv's met 2 GB geheugen of minder: de aerial speelt zodra je de afstandsbediening weglegt, zonder vervaging, matglas of sneeuw"
 }

@@ -67,8 +67,15 @@ object Aerials {
  * plays twice in a row across refills.
  */
 class AerialQueue(private val all: List<Aerial>) {
+    private companion object {
+        /** Fewer clips than this on disk would repeat too soon. */
+        const val MIN_ON_DISK = 3
+    }
+
     private val upcoming = ArrayDeque<Aerial>()
     private var last: Aerial? = null
+    /** What has played, the longest ago first. */
+    private val played = mutableListOf<Aerial>()
 
     private fun refill() {
         val bag = all.shuffled().toMutableList()
@@ -84,11 +91,29 @@ class AerialQueue(private val all: List<Aerial>) {
         upcoming.addFirst(hit)
     }
 
+    /** If the next clip would have to be downloaded, plays the one [onDisk] from longest ago in its place. */
+    fun replay(onDisk: Set<Aerial>) {
+        if (onDisk.size < MIN_ON_DISK) return
+        val next = peek()
+        if (next.photo || next.local || next in onDisk) return
+        val again = onDisk.filter { it != last }.shuffled().minBy { played.indexOf(it) }
+        upcoming.removeFirst()
+        upcoming.remove(again)
+        upcoming.addFirst(again)
+    }
+
+    /** The clips that can be on disk. */
+    val streamed: List<Aerial> get() = all.distinct().filter { !it.photo && !it.local }
+
     operator fun contains(clip: Aerial) = clip in all
 
     fun next(): Aerial {
         if (upcoming.isEmpty()) refill()
-        return upcoming.removeFirst().also { last = it }
+        return upcoming.removeFirst().also {
+            last = it
+            played.remove(it)
+            played.add(it)
+        }
     }
 
     /** The clip [next] will return. */

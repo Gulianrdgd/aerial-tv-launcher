@@ -80,10 +80,15 @@ object PlexRepository {
         }
     }
 
-    /** On Deck, refreshed every 5 minutes; empty when the server can't be reached. */
+    /** On Deck, refreshed every 5 minutes; the last ones at once, and while the server can't be reached. */
     fun items(context: Context, login: PlexLogin): Flow<List<WatchNextItem>> = flow {
+        val owner = login.hashCode()
+        emit(SavedRows.read(context, "plex", owner).orEmpty())
         while (true) {
-            emit(runCatching { fetch(context, login) }.onFailure { Log.d("Aerial", "plex: ${it.message}") }.getOrDefault(emptyList()))
+            runCatching { fetch(context, login) }.onFailure { Log.d("Aerial", "plex: ${it.message}") }.getOrNull()?.let {
+                SavedRows.save(context, "plex", it, owner)
+                emit(it)
+            }
             delay(5 * 60_000L)
         }
     }.flowOn(Dispatchers.IO)

@@ -27,10 +27,12 @@ object ShelfRepository {
     /** Programs by package, in each app's own order (its weight, highest first). */
     fun programs(context: Context): Flow<Map<String, List<WatchNextItem>>> = callbackFlow {
         val resolver = context.contentResolver
+        fun fresh() = query(context).also { SavedRows.save(context, "shelf", it.values.flatten()) }
         val observer = object : ContentObserver(null) {
-            override fun onChange(selfChange: Boolean) { trySend(query(context)) }
+            override fun onChange(selfChange: Boolean) { trySend(fresh()) }
         }
-        trySend(query(context))
+        if (WatchNextRepository.hasAccess(context)) SavedRows.read(context, "shelf")?.let { saved -> trySend(saved.groupBy { it.pkg!! }) }
+        trySend(fresh())
         runCatching { resolver.registerContentObserver(PreviewPrograms.CONTENT_URI, true, observer) }
         awaitClose { resolver.unregisterContentObserver(observer) }
     }.conflate().flowOn(Dispatchers.IO)

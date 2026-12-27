@@ -68,10 +68,15 @@ object JellyfinRepository {
             }
         }
 
-    /** Resume items first, then next episodes; refreshed every 5 minutes. Empty when offline. */
+    /** Resume items first, then next episodes; refreshed every 5 minutes. The last ones at once, and while offline. */
     fun items(context: Context, login: JellyfinLogin): Flow<List<WatchNextItem>> = flow {
+        val owner = login.hashCode()
+        emit(SavedRows.read(context, "jellyfin", owner).orEmpty())
         while (true) {
-            emit(runCatching { fetch(context, login) }.onFailure { Log.d("Aerial", "jellyfin: ${it.message}") }.getOrDefault(emptyList()))
+            runCatching { fetch(context, login) }.onFailure { Log.d("Aerial", "jellyfin: ${it.message}") }.getOrNull()?.let {
+                SavedRows.save(context, "jellyfin", it, owner)
+                emit(it)
+            }
             delay(5 * 60_000L)
         }
     }.flowOn(Dispatchers.IO)

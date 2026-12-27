@@ -34,7 +34,7 @@ Most extras are off until you turn them on in Settings. [ROADMAP.md](ROADMAP.md)
 
 ![Aerial settings with ready-made looks, colours and corners](docs/screenshots/settings.png)
 
-Clips stream as they play. The last one or two stay in a 300 MB cache, so there's something to show when you're offline.
+Clips stream as they play. They stay on the TV in a cache of up to half its free storage (2 GB at most). Once a few are there those play again, with a new one every half hour, so there's less to download and something to show when you're offline.
 
 ## Install
 

@@ -34,6 +34,9 @@ object LastLook {
     /** The video is up: the still has done its work, and its memory can go. */
     fun clearStill() { still = null }
 
+    /** Light mode: [frame] stays behind the home screen while no video plays. */
+    fun show(frame: Bitmap?) { still = frame?.asImageBitmap() }
+
     /** Keeps [frame] for the next start; null forgets the last one. Call off the main thread. */
     fun saveStill(context: Context, frame: Bitmap?) {
         runCatching {

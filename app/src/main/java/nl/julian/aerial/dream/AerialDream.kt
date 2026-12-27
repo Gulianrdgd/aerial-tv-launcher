@@ -26,6 +26,8 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.flow.flowOf
 import nl.julian.aerial.data.forGuests
+import nl.julian.aerial.data.forLightMode
+import nl.julian.aerial.data.isLight
 import nl.julian.aerial.data.ConfigStore
 import nl.julian.aerial.data.NowPlayingRepository
 import nl.julian.aerial.data.PictureBlur
@@ -95,7 +97,8 @@ private fun DreamScreen() {
     var seed by remember { mutableStateOf<Int?>(null) }
     var clip by remember { mutableStateOf<Aerial?>(null) }
 
-    val cfg = config?.forGuests() ?: return
+    val light = remember(config?.lightMode) { config?.isLight(context) == true }
+    val cfg = config?.forGuests()?.let { if (light) it.forLightMode() else it } ?: return
     LaunchedEffect(cfg.language) { Translations.load(context, cfg.language) }
     Box(Modifier.fillMaxSize()) {
         AerialBackground(
@@ -104,6 +107,7 @@ private fun DreamScreen() {
             sun = weather?.sun.orEmpty(),
             onSeed = { seed = it },
             onClip = { clip = it },
+            light = light,
         )
         Seasonal(cfg)
         AerialTheme(if (cfg.themeSource == ThemeSource.Fixed) cfg.themeColor else seed ?: LastLook.seed, cfg.textSize / 100f, cfg.highContrast, cfg.themeSource == ThemeSource.Mono, cfg.fontWeight) {
