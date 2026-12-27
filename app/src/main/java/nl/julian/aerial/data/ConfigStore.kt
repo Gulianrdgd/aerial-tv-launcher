@@ -181,6 +181,8 @@ data class LauncherConfig(
     val sleepAt: Long = 0,
     /** Asks GitHub for a newer release, daily and when Settings opens (sideloaded builds only). */
     val updateCheck: Boolean = true,
+    /** Also offers test versions (GitHub pre-releases). */
+    val betaUpdates: Boolean = false,
     /** The daily check: when it last got an answer, the newest release then, and the one whose alert was dismissed. */
     val updateAskedAt: Long = 0,
     val updateFound: String? = null,
@@ -197,6 +199,11 @@ data class LauncherConfig(
     val keepInMemory: Boolean = false,
     /** Holds back on what costs the TV the most (see [forLightMode]); automatic on TVs with 2 GB of memory or less. */
     val lightMode: LightMode = LightMode.Auto,
+    /** Set by [SlowLog] when Aerial kept freezing on this TV: automatic light mode is on, and whether to still tell so. */
+    val struggles: Boolean = false,
+    val strugglesNotice: Boolean = false,
+    /** The version whose "runs slower than it should" was dismissed. */
+    val uncompiledHidden: String? = null,
     /** Font size multiplier, in percent. */
     val textSize: Int = 100,
     val highContrast: Boolean = false,

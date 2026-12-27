@@ -11,6 +11,7 @@ import android.media.AudioManager
 import nl.julian.aerial.ui.FocusMove
 import android.content.Intent
 import android.os.Bundle
+import android.os.Process
 import coil3.SingletonImageLoader
 import android.os.SystemClock
 import android.view.Choreographer
@@ -29,6 +30,8 @@ import nl.julian.aerial.wallpaper.Aerials
 import nl.julian.aerial.wallpaper.LastLook
 import kotlinx.coroutines.launch
 import nl.julian.aerial.data.ConfigStore
+import nl.julian.aerial.data.SlowKind
+import nl.julian.aerial.data.SlowLog
 import nl.julian.aerial.theme.warmFonts
 import nl.julian.aerial.ui.HomeScreen
 import nl.julian.aerial.remote.RemoteButtonsService
@@ -64,8 +67,14 @@ class MainActivity : ComponentActivity() {
     /** The remote hasn't been touched for [AT_REST_MS]: in light mode the aerial plays only then. */
     private val atRest = mutableStateOf(false)
 
+    /** When this start began (SystemClock.uptimeMillis); 0 once it's on screen. */
+    private var startedAt = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // From when Android started the process, unless that was for something else, long before.
+        val now = SystemClock.uptimeMillis()
+        startedAt = Process.getStartUptimeMillis().takeIf { now - it < 15_000 } ?: now
         Translations.loadInBackground(this)
         // What the first rows need, read while Android sets up the window: the
         // home screen only asks once it's composed, and shows nothing until then.
@@ -78,6 +87,10 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { LastLook.load(applicationContext) }
         // Today's settings into the history (Settings > System > Earlier settings), once a day and per version.
         lifecycleScope.launch(Dispatchers.IO) { ConfigStore.get(applicationContext).snapshot() }
+        lifecycleScope.launch(Dispatchers.IO) {
+            delay(10_000) // Nothing the home screen waits for.
+            SlowLog.collectExits(applicationContext)
+        }
         if (intent.getBooleanExtra(EXTRA_OPEN_INPUTS, false)) inputsTick.intValue++
         if (savedInstanceState == null) kidsApp.value = intent.getStringExtra(EXTRA_KIDS_APP)
         // The aerial SurfaceView sits behind the window; an opaque window
@@ -128,17 +141,37 @@ class MainActivity : ComponentActivity() {
                 while (true) {
                     atRest.value = SystemClock.uptimeMillis() - lastInput >= AT_REST_MS
                     if (idleAfterMs <= 0) {
-                        delay(1_000)
+                        tick(1_000)
                         continue
                     }
                     val remaining = lastInput + idleAfterMs - SystemClock.uptimeMillis()
-                    if (remaining > 0) delay(minOf(remaining, 1_000)) else {
+                    if (remaining > 0) tick(minOf(remaining, 1_000)) else {
                         idle.value = true
-                        delay(1_000)
+                        tick(1_000)
                     }
                 }
             }
         }
+    }
+
+    /** Waits [ms]. Much later than that, and the main thread was stuck: a freeze, for the list of slow moments. */
+    private suspend fun tick(ms: Long) {
+        val due = SystemClock.uptimeMillis() + ms
+        delay(ms)
+        val late = SystemClock.uptimeMillis() - due
+        // Every TV stutters while it's still starting up.
+        if (late < SlowLog.FREEZE_MS || SystemClock.elapsedRealtime() < 3 * 60_000L) return
+        lifecycleScope.launch(Dispatchers.IO) { SlowLog.note(applicationContext, SlowKind.Freeze, late) }
+    }
+
+    /** Called when the home screen first shows something to use (ReportDrawnWhen in HomeScreen). */
+    override fun reportFullyDrawn() {
+        super.reportFullyDrawn()
+        val took = SystemClock.uptimeMillis() - startedAt
+        if (startedAt > 0 && took >= SlowLog.SLOW_START_MS) {
+            lifecycleScope.launch(Dispatchers.IO) { SlowLog.note(applicationContext, SlowKind.Start, took) }
+        }
+        startedAt = 0
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

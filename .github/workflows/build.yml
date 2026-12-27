@@ -46,6 +46,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') && env.KEYSTORE_BASE64 != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          # Tags such as v0.10.0-beta1 are test versions: only TVs that asked for those get them.
+          PRERELEASE: ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "See the changelog."
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" $PRERELEASE --title "$GITHUB_REF_NAME" --notes "See the changelog."
           gh release upload "$GITHUB_REF_NAME" aerial*.apk aerial-api*.dm --clobber

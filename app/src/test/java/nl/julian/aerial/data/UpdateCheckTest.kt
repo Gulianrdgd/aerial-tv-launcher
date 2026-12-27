@@ -33,4 +33,20 @@ class UpdateCheckTest {
         assertNull(UpdateCheck.notice(dismissed, "0.9.3"))
         assertEquals("0.10.1", UpdateCheck.notice(dismissed.copy(updateFound = "0.10.1"), "0.9.3"))
     }
+
+    @Test
+    fun aTestVersionComesBeforeItsRelease() {
+        assertTrue(UpdateCheck.isNewer("0.10.0-beta1", "0.9.5"))
+        assertTrue(UpdateCheck.isNewer("0.10.0-beta2", "0.10.0-beta1"))
+        assertTrue(UpdateCheck.isNewer("0.10.0", "0.10.0-beta2"))
+        assertFalse(UpdateCheck.isNewer("0.10.0-beta2", "0.10.0"))
+        assertFalse(UpdateCheck.isNewer("0.10", "0.10.0"))
+    }
+
+    @Test
+    fun theNewestIsByVersionNotByDate() {
+        val releases = listOf("v0.9.6", "v0.10.0-beta1", "v0.9.5").map { UpdateCheck.Release(it) } + UpdateCheck.Release("v1.0.0", draft = true)
+        assertEquals("0.10.0-beta1", UpdateCheck.newest(releases))
+        assertNull(UpdateCheck.newest(emptyList()))
+    }
 }

@@ -113,6 +113,7 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
     var startupOpen by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
     var selfAdbOpen by remember { mutableStateOf(false) }
+    var slowOpen by remember { mutableStateOf(false) }
     var accessOpen by remember { mutableStateOf(false) }
     var connectionsOpen by remember { mutableStateOf(false) }
     var kidsAppsOpen by remember { mutableStateOf(false) }
@@ -179,8 +180,8 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
 
     var updateNote by remember { mutableStateOf<String?>(null) }
     var updating by remember { mutableStateOf(false) }
-    val newVersion by produceState<String?>(null, config.updateCheck) {
-        value = if (config.updateCheck) UpdateCheck.newer(context) else null
+    val newVersion by produceState<String?>(null, config.updateCheck, config.betaUpdates) {
+        value = if (config.updateCheck) UpdateCheck.newer(context, config.betaUpdates) else null
     }
     // Checked again on return from Accessibility settings, and after setup without a computer.
     var remoteOn by remember { mutableStateOf(RemoteButtonsService.isEnabled(context)) }
@@ -225,6 +226,10 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
             action(Symbols.Settings, "Android TV settings") { context.startSafely(Intent(Settings.ACTION_SETTINGS)) },
             action(Symbols.Home, "Run setup again", "The questions from the first start") { update { it.copy(setupDone = false) }; onDismiss() },
             toggle(Symbols.Info, "Check for updates", config.updateCheck, "Asks GitHub once a day and when Settings opens") { it.copy(updateCheck = !it.updateCheck) },
+            toggle(Symbols.Info, "Test versions", config.betaUpdates, "New versions a few days early, with more chance of problems") {
+                // Asked again, so an alert for a test version goes when this is turned off.
+                it.copy(betaUpdates = !it.betaUpdates, updateAskedAt = 0, updateFound = null)
+            },
             action(Symbols.Storage, "Back up settings", backupNote ?: "Saves ${Backup.FILE} in Downloads") {
                 scope.launch { backupNote = Backup.save(context)?.let { "Saved to $it" } ?: "Couldn't save the backup" }
             },
@@ -243,7 +248,8 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
             choice(
                 Symbols.Speed, "Light mode", config.lightMode, LightMode.entries, { it.label },
                 "For TVs with 2 GB of memory or less: the aerial plays once you put the remote down, without blur, frosted glass or snow",
-            ) { c, v -> c.copy(lightMode = v) },
+            ) { c, v -> c.copy(lightMode = v, struggles = false, strugglesNotice = false) },
+            action(Symbols.Timer, "Slow moments", "When Aerial was slow, and why") { slowOpen = true },
             toggle(Symbols.Home, "Keep Aerial in memory", config.keepInMemory, "Home opens at once after other apps, for a little memory") { it.copy(keepInMemory = !it.keepInMemory) },
             toggle(Symbols.Home, "Warn when Aerial isn't Home", config.homeWarning) { it.copy(homeWarning = !it.homeWarning) },
         )),
@@ -517,7 +523,9 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
         historyOpen -> { { HistoryPanel(onDismiss = { historyOpen = false }) } }
         accessOpen -> { { PrivacyAccessPanel(onDismiss = { accessOpen = false }) } }
         connectionsOpen -> { { ConnectionsPanel(config, { change -> update(change) }, onDismiss = { connectionsOpen = false }) } }
+        // Before the list it can be opened from.
         selfAdbOpen -> { { SelfAdbPanel(onDismiss = { selfAdbOpen = false; remoteOn = RemoteButtonsService.isEnabled(context) }) } }
+        slowOpen -> { { SlowPanel(onFix = { selfAdbOpen = true }, onDismiss = { slowOpen = false }) } }
         startupOpen -> { { StartupPanel(config, { change -> update(change) }, onDismiss = { startupOpen = false }) } }
         shortcutsOpen -> { { ShortcutsPanel(config, remoteOn, { change -> update(change) }, onDismiss = { shortcutsOpen = false }) } }
         else -> null

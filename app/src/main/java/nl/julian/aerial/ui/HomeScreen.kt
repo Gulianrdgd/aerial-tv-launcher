@@ -127,6 +127,8 @@ import nl.julian.aerial.data.LauncherConfig
 import nl.julian.aerial.data.InputsRepository
 import nl.julian.aerial.data.forLightMode
 import nl.julian.aerial.data.isLight
+import nl.julian.aerial.data.LightMode
+import nl.julian.aerial.data.SlowLog
 import nl.julian.aerial.data.NotificationsRepository
 import nl.julian.aerial.data.NowPlaying
 import nl.julian.aerial.data.NowPlayingRepository
@@ -193,7 +195,7 @@ fun HomeScreen(
     }
     val store = remember { ConfigStore.get(context) }
     val saved by store.config.collectAsStateWithLifecycle(store.latest)
-    val light = remember(saved?.lightMode) { saved?.isLight(context) == true }
+    val light = remember(saved?.lightMode, saved?.struggles) { saved?.isLight(context) == true }
     val config = remember(saved, light) { if (light) saved?.forLightMode() else saved }
     // "Fully drawn" in Android's log: how long a start takes until there is something to use.
     ReportDrawnWhen { apps != null && config != null }
@@ -235,6 +237,7 @@ fun HomeScreen(
             sharp = idle,
             light = light,
             atRest = { idle || atRest() },
+            mayDownload = idle || cfg.idleMinutes <= 0,
         )
         } ?: AmbientBackdrop()
         config?.let { Seasonal(it) }
@@ -380,10 +383,17 @@ private fun HomeContent(
     LaunchedEffect(config.debuggingReminder, resumes) {
         if (config.debuggingReminder) debuggingOn = SelfAdb.debuggingOn()
     }
+    /** Android didn't compile this version, and has had a day to do it by itself. */
+    var uncompiled by remember { mutableStateOf(false) }
+    LaunchedEffect(resumes) {
+        uncompiled = withContext(Dispatchers.IO) {
+            System.currentTimeMillis() - SlowLog.updatedAt(app) > 24 * 60 * 60_000L && SlowLog.compiled(app) == false
+        }
+    }
     LaunchedEffect(config.updateCheck, resumes) {
         // Not during the start, when the network is often not up yet either. Offline, the next return tries again.
         delay(UPDATE_CHECK_AFTER_MS)
-        if (UpdateCheck.due(config, System.currentTimeMillis())) UpdateCheck.latest(app)?.let { latest ->
+        if (UpdateCheck.due(config, System.currentTimeMillis())) UpdateCheck.latest(app, config.betaUpdates)?.let { latest ->
             store.update { it.copy(updateAskedAt = System.currentTimeMillis(), updateFound = latest) }
         }
     }
@@ -644,6 +654,18 @@ private fun HomeContent(
         }
         if (config.debuggingReminder && debuggingOn && !config.kidsMode) key("debugging") {
             DebuggingNotice(onHide = { update { it.copy(debuggingReminder = false) } })
+        }
+        // Before a notice goes, or focus lands anywhere.
+        fun toDock() { runCatching { dockFocus.requestFocus() } }
+        if (config.strugglesNotice && !config.kidsMode) key("struggles") {
+            LightModeNotice(
+                onOk = { toDock(); update { it.copy(strugglesNotice = false) } },
+                onOff = { toDock(); update { it.copy(strugglesNotice = false, struggles = false, lightMode = LightMode.Off) } },
+            )
+        }
+        val version = remember { UpdateCheck.installed(app) }
+        if (uncompiled && config.uncompiledHidden != version && !config.kidsMode) key("uncompiled") {
+            UncompiledNotice(onHide = { toDock(); update { it.copy(uncompiledHidden = version) } }, onFix = guarded { selfAdbOpen = true })
         }
         val shown = if (config.kidsMode) listOf(HomeSection.Dock, HomeSection.Apps) else config.sectionsAt(hour)
         // Keyed, so a section coming or going above the focused one doesn't rebuild it and lose focus.

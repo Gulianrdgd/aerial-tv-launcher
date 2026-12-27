@@ -24,7 +24,7 @@ private fun smallTv(context: Context): Boolean = smallTv ?: run {
 fun LauncherConfig.isLight(context: Context): Boolean = when (lightMode) {
     LightMode.On -> true
     LightMode.Off -> false
-    LightMode.Auto -> smallTv(context)
+    LightMode.Auto -> struggles || smallTv(context)
 }
 
 /**

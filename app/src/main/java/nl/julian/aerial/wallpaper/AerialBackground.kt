@@ -119,6 +119,8 @@ fun AerialBackground(
     light: Boolean = false,
     /** Whether the remote hasn't been touched for a moment. Only read in light mode. */
     atRest: () -> Boolean = { true },
+    /** Whether a new clip may be downloaded while there are enough on disk: not while someone uses the TV. */
+    mayDownload: Boolean = true,
 ) {
     val context = LocalContext.current.applicationContext
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -219,6 +221,7 @@ fun AerialBackground(
         drawn = true
     }
 
+    val download by rememberUpdatedState(mayDownload)
     val mayPlay by rememberUpdatedState { !light || atRest() }
     /** Makes or releases the player for how things are now; set by the effect below. */
     val refresh = remember { arrayOf({}) }
@@ -390,7 +393,7 @@ fun AerialBackground(
         while (!clip.photo && (p.duration <= 0 || p.duration - p.currentPosition > PREFETCH_MS)) delay(5_000)
         val queued = liveQueue ?: return@LaunchedEffect
         val onDisk = withContext(Dispatchers.IO) {
-            if (AerialMedia.newClipDue(context)) emptySet()
+            if (download && AerialMedia.newClipDue(context)) emptySet()
             else queued.streamed.filterTo(mutableSetOf()) { AerialMedia.isFullyCached(context, it.stream(stream)) }
         }
         queued.replay(onDisk)

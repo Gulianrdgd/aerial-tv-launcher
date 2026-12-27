@@ -97,7 +97,7 @@ private fun DreamScreen() {
     var seed by remember { mutableStateOf<Int?>(null) }
     var clip by remember { mutableStateOf<Aerial?>(null) }
 
-    val light = remember(config?.lightMode) { config?.isLight(context) == true }
+    val light = remember(config?.lightMode, config?.struggles) { config?.isLight(context) == true }
     val cfg = config?.forGuests()?.let { if (light) it.forLightMode() else it } ?: return
     LaunchedEffect(cfg.language) { Translations.load(context, cfg.language) }
     Box(Modifier.fillMaxSize()) {

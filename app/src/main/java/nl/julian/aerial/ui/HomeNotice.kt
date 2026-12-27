@@ -83,6 +83,40 @@ fun DebuggingNotice(onHide: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** Shown once above the dock when light mode turned itself on (see SlowLog). */
+@Composable
+fun LightModeNotice(onOk: () -> Unit, onOff: () -> Unit, modifier: Modifier = Modifier) {
+    SectionPanel(modifier, title = "Aerial switched to light mode") {
+        Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Aerial kept freezing on this TV. The aerial now plays once you put the remote down, without blur, frosted glass or snow.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DialogButton("Keep it on", primary = true, onClick = onOk)
+                DialogButton("Turn it off", primary = false, onClick = onOff)
+            }
+        }
+    }
+}
+
+/** Shown above the dock while Aerial runs uncompiled, a day or more after an update. */
+@Composable
+fun UncompiledNotice(onHide: () -> Unit, onFix: () -> Unit, modifier: Modifier = Modifier) {
+    SectionPanel(modifier, title = "Aerial is slower than it should be") {
+        Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "The TV hasn't compiled the last update, so everything takes longer. Aerial can have it done on this TV.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DialogButton("Fix it on this TV", primary = true, onClick = onFix)
+                DialogButton("Don't show again", primary = false, onClick = onHide)
+            }
+        }
+    }
+}
+
 /**
  * Shown above the dock after Aerial crashed: what the report says, and a
  * code that opens it as a GitHub issue on a phone. Nothing is sent from the TV.

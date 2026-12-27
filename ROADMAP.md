@@ -91,6 +91,9 @@ Two rules hold for all of it:
 - [x] **Backup and restore.** Save all settings to aerial-settings.json in Downloads, and restore from it (or from a picked file on TVs with a file picker). Android 9 and older can't save there yet.
 - [x] **Update notice.** For sideloaded builds, show a notice in Settings and in the alerts when a new release is out on GitHub, checked once a day. F-Droid builds leave it out.
 - [x] **Full speed after an update from Settings.** Each release carries its baseline profile (`aerial-api31.dm`, and `aerial-api28.dm` for Android 9 to 11), which the updater installs along, so Android compiles Aerial right away instead of days later.
+- [x] **Light mode.** For TVs with 2 GB of memory or less, and for any TV where Aerial keeps freezing: a still first, the aerial once the remote is at rest, no blur, frosted glass or snow.
+- [x] **Slow moments.** A list on the TV of slow starts, freezes and when Android closed Aerial, and whether Android compiled this version. The home screen tells when it still hasn't a day after an update.
+- [x] **Test versions.** An option to get GitHub pre-releases, so a version proves itself on a few TVs first.
 - [x] **Cheaper picture blur.** 15 frames a second on a 640 x 360 surface that the TV scales up: about 40% less CPU for the effects on an emulator. The screensaver isn't blurred.
 - [x] **Larger text.** Text size (100, 110 or 120%) and high contrast, which puts all text at full brightness.
 
