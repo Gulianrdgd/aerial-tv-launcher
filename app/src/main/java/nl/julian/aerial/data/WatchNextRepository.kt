@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
+import java.net.URLDecoder
 
 @Immutable
 data class WatchNextItem(
@@ -117,7 +118,19 @@ object WatchNextRepository {
         val poster = c.str(WatchNextPrograms.COLUMN_POSTER_ART_URI)
         val landscapePoster = c.int(WatchNextPrograms.COLUMN_POSTER_ART_ASPECT_RATIO) ==
             WatchNextPrograms.ASPECT_RATIO_16_9
-        return if (landscapePoster) poster else c.str(WatchNextPrograms.COLUMN_THUMBNAIL_URI) ?: poster
+        return (if (landscapePoster) poster else c.str(WatchNextPrograms.COLUMN_THUMBNAIL_URI) ?: poster)?.let(::directArt)
+    }
+
+    /**
+     * Jellyfin hands out its covers through itself: loading one starts the whole app, which
+     * can take 300 MB and leave a small TV with no memory. The image's own address is in there,
+     * so that is loaded instead.
+     */
+    internal fun directArt(uri: String): String {
+        if (!uri.startsWith("content://org.jellyfin.androidtv")) return uri
+        val src = uri.substringAfter('?', "").split('&').firstOrNull { it.startsWith("src=") } ?: return uri
+        return runCatching { URLDecoder.decode(src.removePrefix("src="), "UTF-8") }.getOrNull()
+            ?.takeIf { it.startsWith("http://") || it.startsWith("https://") || it.startsWith("android.resource://") } ?: uri
     }
 
     private fun progress(c: Cursor): Float? {

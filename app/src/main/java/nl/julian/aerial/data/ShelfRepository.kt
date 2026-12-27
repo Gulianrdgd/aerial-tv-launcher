@@ -95,7 +95,7 @@ object ShelfRepository {
         val wide = c.int(PreviewPrograms.COLUMN_POSTER_ART_ASPECT_RATIO).let {
             it == PreviewPrograms.ASPECT_RATIO_16_9 || it == PreviewPrograms.ASPECT_RATIO_3_2 || it == PreviewPrograms.ASPECT_RATIO_4_3
         }
-        return if (wide) poster else c.str(PreviewPrograms.COLUMN_THUMBNAIL_URI) ?: poster
+        return (if (wide) poster else c.str(PreviewPrograms.COLUMN_THUMBNAIL_URI) ?: poster)?.let(WatchNextRepository::directArt)
     }
 
     private fun Cursor.idx(col: String) = getColumnIndex(col).takeIf { it >= 0 && !isNull(it) }

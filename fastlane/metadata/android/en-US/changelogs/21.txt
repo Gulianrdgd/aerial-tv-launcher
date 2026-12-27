@@ -1,0 +1,1 @@
+Fixed: the home screen started the Jellyfin app in the background to load its covers, which could leave a TV out of memory, slow or frozen.

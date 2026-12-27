@@ -188,7 +188,7 @@ internal fun WatchNextCard(
     ) { focused ->
         // On the Top Shelf the title shows only until the artwork is in: apps paint it into their posters.
         var loaded by remember(item.imageUri) { mutableStateOf(false) }
-        // Some artwork comes through the app itself (Jellyfin), and fails when the TV closes that app for memory.
+        // Not artwork that comes through another app (content:): each try starts that app again.
         var attempt by remember(item.imageUri) { mutableIntStateOf(0) }
         var failed by remember(item.imageUri) { mutableStateOf(false) }
         LaunchedEffect(failed) {
@@ -205,7 +205,7 @@ internal fun WatchNextCard(
             onError = {
                 // Without the address: it can hold a server's token.
                 if (item.imageUri != null) Log.w("Aerial", "artwork of ${item.pkg}: ${it.result.throwable.javaClass.simpleName}")
-                failed = item.imageUri != null
+                failed = item.imageUri?.startsWith("content:") == false
             },
             contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
             // A logo is a badge in the corner, above the title, like in a channel guide.
