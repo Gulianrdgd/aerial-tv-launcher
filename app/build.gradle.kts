@@ -13,8 +13,8 @@ android {
         applicationId = "nl.julian.aerial"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.9.1"
+        versionCode = 18
+        versionName = "0.9.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -48,6 +48,11 @@ android {
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
+    }
+
+    androidResources {
+        // Fonts as they are: compressed, Android unpacks all 3.9 MB for every weight.
+        noCompress += "ttf"
     }
 
     compileOptions {

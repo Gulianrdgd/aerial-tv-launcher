@@ -5,6 +5,7 @@ import nl.julian.aerial.theme.APP_ROW_GAP
 import nl.julian.aerial.theme.SECTION_GAP
 import nl.julian.aerial.theme.SCREEN_MARGIN
 import nl.julian.aerial.theme.Section
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -186,7 +187,9 @@ fun HomeScreen(
         value = withContext(Dispatchers.Default) { AppRepository.scan(context.applicationContext) }
     }
     val store = remember { ConfigStore.get(context) }
-    val config by store.config.collectAsStateWithLifecycle(null)
+    val config by store.config.collectAsStateWithLifecycle(store.latest)
+    // "Fully drawn" in Android's log: how long a start takes until there is something to use.
+    ReportDrawnWhen { apps != null && config != null }
 
     val media by remember { NowPlayingRepository.nowPlaying(context.applicationContext) }.collectAsStateWithLifecycle(null)
     val weather by remember(config?.weather, config?.weatherCity, config?.tempUnit) {

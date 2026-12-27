@@ -3,6 +3,8 @@ package nl.julian.aerial.media
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import nl.julian.aerial.data.NotificationsRepository
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * Lets the launcher read media sessions (Now Playing) and notifications.
@@ -17,14 +19,20 @@ class LauncherListenerService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
-        NotificationsRepository.detach(this)
+        worker.execute { NotificationsRepository.detach(this) }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) = refresh()
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) = refresh()
 
-    private fun refresh() {
+    /** In the background: Android connects us while the home screen starts, and reading the apps' icons held that up. */
+    private fun refresh() = worker.execute {
         runCatching { activeNotifications }.getOrNull()?.let { NotificationsRepository.publish(this, it) }
+    }
+
+    private companion object {
+        /** One thread, so what came last also shows last. */
+        val worker: ExecutorService = Executors.newSingleThreadExecutor()
     }
 }

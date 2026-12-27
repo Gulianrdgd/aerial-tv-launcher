@@ -18,6 +18,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -66,7 +68,12 @@ object AppRepository {
      * behind a streaming app) the grid shows from this at once, and [scan]
      * checks it after, reusing every entry that hasn't changed.
      */
-    suspend fun saved(context: Context): List<AppEntry>? = memoryCache ?: withContext(scanDispatcher) {
+    suspend fun saved(context: Context): List<AppEntry>? = savedLock.withLock { memoryCache ?: readSaved(context) }
+
+    /** The activity and the home screen both ask at a cold start: the second waits for the first's answer. */
+    private val savedLock = Mutex()
+
+    private suspend fun readSaved(context: Context): List<AppEntry>? = withContext(scanDispatcher) {
         val list = runCatching {
             json.decodeFromString<SavedList>(File(context.filesDir, LIST_FILE).readText())
         }.getOrNull() ?: return@withContext null

@@ -1,0 +1,1 @@
+Faster start: your apps show about a quarter sooner after a cold start.

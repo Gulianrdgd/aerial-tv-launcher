@@ -43,6 +43,7 @@ object NotificationsRepository {
     private val _items = MutableStateFlow<List<TvNotification>>(emptyList())
     val items: StateFlow<List<TvNotification>> = _items
 
+    @Volatile
     private var listener = WeakReference<NotificationListenerService>(null)
     private val iconCache = HashMap<String, ImageBitmap?>()
 

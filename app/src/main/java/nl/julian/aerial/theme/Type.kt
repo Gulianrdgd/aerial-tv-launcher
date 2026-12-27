@@ -1,9 +1,13 @@
 package nl.julian.aerial.theme
 
+import android.content.Context
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -22,6 +26,21 @@ private fun googleSans(weight: Int) = Font(
 val GoogleSansFlex = FontFamily(
     googleSans(200), googleSans(300), googleSans(400), googleSans(500), googleSans(600), googleSans(700),
 )
+
+/**
+ * Loads the home screen's weights, and with the first text measured also
+ * Android's fallback fonts: on the main thread that held up the first rows.
+ * Compose shares what a resolver loaded with all others. Call off the main thread.
+ */
+fun warmFonts(context: Context) {
+    val resolver = createFontFamilyResolver(context)
+    listOf(400, 500, 600, 700).forEach { weight ->
+        val face = resolver.resolve(GoogleSansFlex, FontWeight(weight)).value as? Typeface
+        Paint().apply { typeface = face }.measureText("Aerial")
+    }
+    val clock = resolver.resolve(DisplayClockStyle.fontFamily, FontWeight(700)).value as? Typeface
+    Paint().apply { typeface = clock }.measureText("0:00")
+}
 
 /**
  * The Material 3 type scale in Google Sans Flex, with the small styles

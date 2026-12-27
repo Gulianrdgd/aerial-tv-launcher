@@ -406,8 +406,13 @@ class ConfigStore(context: Context) {
     private val json = ConfigCodec.json
 
     val config: Flow<LauncherConfig> = store.data.map { prefs ->
-        prefs[key]?.let(ConfigCodec::decode) ?: LauncherConfig()
+        (prefs[key]?.let(ConfigCodec::decode) ?: LauncherConfig()).also { latest = it }
     }
+
+    /** The settings as last read, for the first frame; null until they have been. */
+    @Volatile
+    var latest: LauncherConfig? = null
+        private set
 
     suspend fun update(change: (LauncherConfig) -> LauncherConfig) = write(change)
 

@@ -29,6 +29,7 @@ import nl.julian.aerial.wallpaper.Aerials
 import nl.julian.aerial.wallpaper.LastLook
 import kotlinx.coroutines.launch
 import nl.julian.aerial.data.ConfigStore
+import nl.julian.aerial.theme.warmFonts
 import nl.julian.aerial.ui.HomeScreen
 import nl.julian.aerial.remote.RemoteButtonsService
 
@@ -62,6 +63,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Translations.loadInBackground(this)
+        // What the first rows need, read while Android sets up the window: the
+        // home screen only asks once it's composed, and shows nothing until then.
+        lifecycleScope.launch(Dispatchers.IO) { ConfigStore.get(applicationContext).config.first() }
+        lifecycleScope.launch(Dispatchers.IO) { AppRepository.saved(applicationContext) }
+        lifecycleScope.launch(Dispatchers.IO) { warmFonts(applicationContext) }
         // 289 clips of JSON: parsed in the background while the settings load, not
         // on the main thread when the home screen first asks for them.
         lifecycleScope.launch(Dispatchers.IO) { Aerials.load(applicationContext) }
