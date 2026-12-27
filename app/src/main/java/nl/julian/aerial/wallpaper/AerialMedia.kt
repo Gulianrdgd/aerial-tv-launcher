@@ -10,10 +10,12 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheEvictor
+import androidx.media3.datasource.cache.CacheSpan
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +26,7 @@ import java.io.File
 import java.net.Socket
 import java.security.KeyStore
 import java.security.cert.X509Certificate
+import java.util.TreeSet
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
@@ -33,16 +36,55 @@ import javax.net.ssl.X509ExtendedTrustManager
 
 /** The most the clips may take, on a TV with room to spare (an Apple clip is ≈200 MB). */
 private const val CACHE_MAX_BYTES = 2_000L * 1024 * 1024
-private const val CACHE_MIN_BYTES = 100L * 1024 * 1024
+/** The least: what [AerialMedia.prefetch] needs, and a bit. */
+private const val CACHE_MIN_BYTES = 50L * 1024 * 1024
 /** Once a few clips are on disk, how often a new one is downloaded; in between those play again. */
 private const val NEW_CLIP_EVERY_MS = 30 * 60_000L
 
 /**
- * Room for clips: half of what the TV has free, counting the [used] bytes they
- * take already. A clip from disk saves the TV a download and its decryption.
- * The least recently played ones are evicted first.
+ * Room for clips, counting the [used] bytes they take already: a quarter of
+ * the TV's storage stays free. Android clears caches by itself when it runs out,
+ * but some TVs warn long before: a Philips did with 21% free.
  */
-internal fun cacheBytes(free: Long, used: Long): Long = ((free + used) / 2).coerceIn(CACHE_MIN_BYTES, CACHE_MAX_BYTES)
+internal fun cacheBytes(free: Long, used: Long, total: Long): Long =
+    (free + used - total / 4).coerceIn(CACHE_MIN_BYTES, CACHE_MAX_BYTES)
+
+/**
+ * Evicts the least recently played clips first, like Media3's own evictor, but
+ * asks for the [room] at every write: other apps fill the storage as well.
+ */
+@OptIn(UnstableApi::class)
+internal class RoomEvictor(private val room: (used: Long) -> Long) : CacheEvictor {
+    private val spans = TreeSet(compareBy<CacheSpan> { it.lastTouchTimestamp }.then(naturalOrder()))
+    private var used = 0L
+
+    override fun requiresCacheSpanTouches() = true
+    override fun onCacheInitialized() = Unit
+
+    override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) =
+        evict(cache, length.coerceAtLeast(0)) // Negative when it isn't known.
+
+    override fun onSpanAdded(cache: Cache, span: CacheSpan) {
+        spans.add(span)
+        used += span.length
+        evict(cache, 0)
+    }
+
+    override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
+        spans.remove(span)
+        used -= span.length
+    }
+
+    override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
+        spans.remove(oldSpan)
+        spans.add(newSpan)
+    }
+
+    private fun evict(cache: Cache, needed: Long) {
+        val max = room(used)
+        while (used + needed > max && spans.isNotEmpty()) cache.removeSpan(spans.first())
+    }
+}
 
 /** How much of the next clip is fetched ahead: some 15 seconds of 4K, and the clip on screen still fits in the cache. */
 private const val PREFETCH_BYTES = 40L * 1024 * 1024
@@ -83,11 +125,10 @@ object AerialMedia {
 
     fun cache(context: Context): SimpleCache = cache ?: synchronized(this) {
         cache ?: run {
-            val dir = File(context.applicationContext.cacheDir, "aerials")
-            val used = dir.walk().filter { it.isFile }.sumOf { it.length() }
+            val disk = context.applicationContext.cacheDir
             SimpleCache(
-                dir,
-                LeastRecentlyUsedCacheEvictor(cacheBytes(context.cacheDir.usableSpace, used)),
+                File(disk, "aerials"),
+                RoomEvictor { used -> cacheBytes(disk.usableSpace, used, disk.totalSpace) },
                 StandaloneDatabaseProvider(context.applicationContext),
             )
         }.also { cache = it }

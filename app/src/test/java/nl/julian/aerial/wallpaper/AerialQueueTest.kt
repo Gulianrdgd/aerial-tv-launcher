@@ -72,9 +72,10 @@ class AerialQueueTest {
     @Test
     fun cacheFollowsTheFreeStorage() {
         val mb = 1024L * 1024
-        assertEquals(800 * mb, cacheBytes(free = 1300 * mb, used = 300 * mb))
-        assertEquals(800 * mb, cacheBytes(free = 800 * mb, used = 800 * mb)) // Full: the same size, it doesn't creep.
-        assertEquals(100 * mb, cacheBytes(free = 50 * mb, used = 0))
-        assertEquals(2000 * mb, cacheBytes(free = 50_000 * mb, used = 0))
+        // The Philips that warned: 5 GB, of which a quarter stays free.
+        assertEquals(350 * mb, cacheBytes(free = 1300 * mb, used = 300 * mb, total = 5000 * mb))
+        assertEquals(350 * mb, cacheBytes(free = 1250 * mb, used = 350 * mb, total = 5000 * mb)) // Full: the same size, it doesn't creep.
+        assertEquals(50 * mb, cacheBytes(free = 900 * mb, used = 300 * mb, total = 5000 * mb))
+        assertEquals(2000 * mb, cacheBytes(free = 50_000 * mb, used = 0, total = 64_000 * mb))
     }
 }
