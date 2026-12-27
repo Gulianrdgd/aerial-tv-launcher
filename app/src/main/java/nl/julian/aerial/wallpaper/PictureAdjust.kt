@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.Presentation
@@ -31,10 +32,18 @@ internal fun videoEffects(colour: PictureColour, blur: PictureBlur): List<Effect
     // Blurred, the detail is gone anyway: shrink first, so the blur is cheap even on a slow TV.
     when (blur) {
         PictureBlur.Off -> Unit
-        PictureBlur.Soft -> { add(Presentation.createForHeight(360)); add(GaussianBlur(3f)) }
-        PictureBlur.Strong -> { add(Presentation.createForHeight(270)); add(GaussianBlur(6f)) }
+        PictureBlur.Soft -> { add(Presentation.createForHeight(360)); add(slower()); add(GaussianBlur(3f)) }
+        PictureBlur.Strong -> { add(Presentation.createForHeight(270)); add(slower()); add(GaussianBlur(6f)) }
     }
 }
+
+/** Half the frames of most clips: behind a blur the difference is hard to see, and each costs the same work. */
+@OptIn(UnstableApi::class)
+private fun slower() = FrameDropEffect.createDefaultFrameDropEffect(15f)
+
+/** The surface for a blurred picture, which has no more detail than this; the TV scales it up for free. */
+internal const val BLURRED_WIDTH = 640
+internal const val BLURRED_HEIGHT = 360
 
 /**
  * The stream to play with effects on: a blurred picture needs no more than

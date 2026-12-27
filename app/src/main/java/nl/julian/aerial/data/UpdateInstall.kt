@@ -25,6 +25,7 @@ import java.net.URL
  */
 object UpdateInstall {
     private const val ACTION = "nl.julian.aerial.UPDATE_STATUS"
+    private const val RELEASES = "https://github.com/Gulianrdgd/aerial-tv-launcher/releases/download"
 
     /** Android's "install unknown apps" switch for Aerial. */
     fun allowed(context: Context) = context.packageManager.canRequestPackageInstalls()
@@ -39,10 +40,7 @@ object UpdateInstall {
             val installer = app.packageManager.packageInstaller
             var id = -1
             try {
-                val conn = URL("https://github.com/Gulianrdgd/aerial-tv-launcher/releases/download/v$version/aerial.apk")
-                    .openConnection() as HttpURLConnection
-                conn.connectTimeout = 10_000
-                conn.readTimeout = 20_000
+                val conn = open("$RELEASES/v$version/aerial.apk")
                 val size = conn.contentLengthLong
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(app.packageName)
@@ -64,6 +62,10 @@ object UpdateInstall {
                         }
                         session.fsync(out)
                     }
+                    profile(version)?.let { bytes ->
+                        // Named after the APK, or Android doesn't take it.
+                        session.openWrite("aerial.dm", 0, bytes.size.toLong()).use { it.write(bytes); session.fsync(it) }
+                    }
                     listen(app, onFailed)
                     // Mutable: the installer adds its answer to it.
                     val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
@@ -77,6 +79,21 @@ object UpdateInstall {
                 false
             }
         }
+
+    /**
+     * The release's list of code to compile while installing. Without it Aerial runs uncompiled, so
+     * slower, until Android gets round to it. Null if there is none: the update works without.
+     */
+    private fun profile(version: String): ByteArray? {
+        val api = if (Build.VERSION.SDK_INT >= 31) 31 else if (Build.VERSION.SDK_INT >= 28) 28 else return null
+        return runCatching { open("$RELEASES/v$version/aerial-api$api.dm").inputStream.use { it.readBytes() } }
+            .onFailure { Log.w("Aerial", "update profile: $it") }.getOrNull()
+    }
+
+    private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10_000
+        readTimeout = 20_000
+    }
 
     /** Opens Android's question when the installer asks for it. A successful update ends this process. */
     private fun listen(app: Context, onFailed: () -> Unit) {

@@ -179,8 +179,12 @@ data class LauncherConfig(
     val recent: List<String> = emptyList(),
     /** Sleep timer: when the TV goes to standby (System.currentTimeMillis), 0 = off. */
     val sleepAt: Long = 0,
-    /** Settings asks GitHub for a newer release (sideloaded builds only). */
+    /** Asks GitHub for a newer release, daily and when Settings opens (sideloaded builds only). */
     val updateCheck: Boolean = true,
+    /** The daily check: when it last got an answer, the newest release then, and the one whose alert was dismissed. */
+    val updateAskedAt: Long = 0,
+    val updateFound: String? = null,
+    val updateDismissed: String? = null,
     /** Warn on the home screen when Aerial is no longer the default Home app. */
     val homeWarning: Boolean = true,
     /** The language Aerial shows (a translations file, e.g. "nl"); null = the TV's language. */

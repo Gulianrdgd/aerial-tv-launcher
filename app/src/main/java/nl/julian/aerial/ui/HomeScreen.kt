@@ -128,6 +128,7 @@ import nl.julian.aerial.data.InputsRepository
 import nl.julian.aerial.data.NotificationsRepository
 import nl.julian.aerial.data.NowPlaying
 import nl.julian.aerial.data.NowPlayingRepository
+import nl.julian.aerial.data.UpdateCheck
 import nl.julian.aerial.data.Weather
 import nl.julian.aerial.data.WeatherDetails
 import nl.julian.aerial.data.WatchNextItem
@@ -225,6 +226,7 @@ fun HomeScreen(
             onSeed = { seed = it },
             onClip = { clip = it },
             onFrame = { frostScope.launch { frost.show(it) } },
+            sharp = idle,
         )
         } ?: AmbientBackdrop()
         config?.let { Seasonal(it) }
@@ -256,6 +258,8 @@ fun HomeScreen(
         if (pictureOff) Box(Modifier.fillMaxSize().background(Color.Black))
     }
 }
+
+private const val UPDATE_CHECK_AFTER_MS = 10_000L
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -327,8 +331,13 @@ private fun HomeContent(
     val app = context.applicationContext
     val inputs by remember { InputsRepository.inputs(app) }.collectAsStateWithLifecycle(emptyList())
     val allNotifications by NotificationsRepository.items.collectAsStateWithLifecycle()
-    val notifications = remember(allNotifications, config.mutedNotifications, config.guestMode) {
-        if (config.guestMode) emptyList() else allNotifications.filter { it.muteKey !in config.mutedNotifications }
+    val newVersion = remember(config) { UpdateCheck.installed(app)?.let { UpdateCheck.notice(config, it) } }
+    val updateAlert = remember(newVersion, config.updateAskedAt) {
+        newVersion?.let { NotificationsRepository.update(app, it, config.updateAskedAt) }
+    }
+    val notifications = remember(allNotifications, updateAlert, config.mutedNotifications, config.guestMode) {
+        if (config.guestMode) emptyList()
+        else (listOfNotNull(updateAlert) + allNotifications).filter { it.muteKey !in config.mutedNotifications }
     }
     /** Set when the focused tile disappears (hidden/unpinned), so focus lands on the dock, not anywhere. */
     var refocusDock by remember { mutableStateOf(false) }
@@ -361,6 +370,13 @@ private fun HomeContent(
     var debuggingOn by remember { mutableStateOf(false) }
     LaunchedEffect(config.debuggingReminder, resumes) {
         if (config.debuggingReminder) debuggingOn = SelfAdb.debuggingOn()
+    }
+    LaunchedEffect(config.updateCheck, resumes) {
+        // Not during the start, when the network is often not up yet either. Offline, the next return tries again.
+        delay(UPDATE_CHECK_AFTER_MS)
+        if (UpdateCheck.due(config, System.currentTimeMillis())) UpdateCheck.latest(app)?.let { latest ->
+            store.update { it.copy(updateAskedAt = System.currentTimeMillis(), updateFound = latest) }
+        }
     }
     var awaySince by remember { mutableStateOf(0L) }
     // A crash last time: offer to report it (not in kids mode, it's for whoever looks after the TV).
@@ -873,6 +889,16 @@ private fun HomeContent(
             hasAccess = remember { NowPlayingRepository.hasAccess(context) },
             guest = config.guestMode,
             muted = config.mutedNotifications,
+            // Aerial's own alert isn't a notification of Android's: it opens Settings, and is remembered as dismissed.
+            onOpen = { n -> if (n.key == NotificationsRepository.UPDATE_KEY) settingsOpen = true else NotificationsRepository.open(context, n) },
+            onClear = { n ->
+                if (n.key == NotificationsRepository.UPDATE_KEY) update { it.copy(updateDismissed = it.updateFound) }
+                else NotificationsRepository.dismiss(n)
+            },
+            onClearAll = {
+                NotificationsRepository.dismissAll()
+                if (updateAlert != null) update { it.copy(updateDismissed = it.updateFound) }
+            },
             onMute = { n ->
                 val name = listOfNotNull(n.app, n.channel).joinToString(" · ")
                 update { it.copy(mutedNotifications = it.mutedNotifications + (n.muteKey to name)) }

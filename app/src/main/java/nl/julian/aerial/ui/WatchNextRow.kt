@@ -37,6 +37,10 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
+import android.util.Log
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -162,6 +166,9 @@ fun WatchNextRow(
     }
 }
 
+/** Waits before artwork that failed is tried again; after the last one it stays empty. */
+private val ARTWORK_RETRY_MS = listOf(5_000L, 30_000L, 120_000L)
+
 @Composable
 internal fun WatchNextCard(
     item: WatchNextItem, radius: Dp, modifier: Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)? = null,
@@ -181,17 +188,31 @@ internal fun WatchNextCard(
     ) { focused ->
         // On the Top Shelf the title shows only until the artwork is in: apps paint it into their posters.
         var loaded by remember(item.imageUri) { mutableStateOf(false) }
-        AsyncImage(
+        // Some artwork comes through the app itself (Jellyfin), and fails when the TV closes that app for memory.
+        var attempt by remember(item.imageUri) { mutableIntStateOf(0) }
+        var failed by remember(item.imageUri) { mutableStateOf(false) }
+        LaunchedEffect(failed) {
+            if (!failed || attempt >= ARTWORK_RETRY_MS.size) return@LaunchedEffect
+            delay(ARTWORK_RETRY_MS[attempt])
+            attempt++
+            failed = false
+        }
+        key(attempt) { AsyncImage(
             model = item.imageUri,
             // The title is read from the text below; only artwork without text carries it (the Top Shelf).
             contentDescription = if (plain && loaded) item.title else null,
             onSuccess = { if (plain) loaded = true },
+            onError = {
+                // Without the address: it can hold a server's token.
+                if (item.imageUri != null) Log.w("Aerial", "artwork of ${item.pkg}: ${it.result.throwable.javaClass.simpleName}")
+                failed = item.imageUri != null
+            },
             contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
             // A logo is a badge in the corner, above the title, like in a channel guide.
             alignment = if (logo) Alignment.CenterStart else Alignment.Center,
             modifier = if (logo) Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp).height(32.dp).widthIn(max = 96.dp)
             else Modifier.fillMaxSize(),
-        )
+        ) }
         RestDim(focused)
         if (plain && loaded) return@FocusSurface
         // Bottom shade, dark enough from the title down that it reads on white artwork too.

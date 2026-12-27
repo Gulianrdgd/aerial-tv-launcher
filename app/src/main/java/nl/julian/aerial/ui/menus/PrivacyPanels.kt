@@ -97,7 +97,7 @@ fun ConnectionsPanel(config: LauncherConfig, update: ((LauncherConfig) -> Launch
         )
         MenuRow(
             Symbols.Info, "Updates",
-            value = if (config.updateCheck) "On · asks api.github.com for the newest version when Settings opens. Select to turn off" else "Off",
+            value = if (config.updateCheck) "On · asks api.github.com for the newest version once a day and when Settings opens. Select to turn off" else "Off",
             onClick = { update { it.copy(updateCheck = !it.updateCheck) } },
         )
         MenuRow(

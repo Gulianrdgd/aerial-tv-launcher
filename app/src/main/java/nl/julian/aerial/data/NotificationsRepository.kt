@@ -81,6 +81,23 @@ object NotificationsRepository {
         }
     }
 
+    /** Aerial's own alert that [version] is out. Not a real notification, so it needs no permission. */
+    fun update(context: Context, version: String, at: Long) = TvNotification(
+        key = UPDATE_KEY,
+        pkg = context.packageName,
+        app = "Aerial",
+        title = "Aerial $version is out",
+        text = "Install it from Settings > System",
+        postTime = at,
+        muteKey = UPDATE_KEY,
+        channel = "Updates",
+        icon = loadIcon(context, context.packageName),
+        contentIntent = null,
+        autoCancel = false,
+    )
+
+    const val UPDATE_KEY = "aerial-update"
+
     internal fun isMessage(sbn: StatusBarNotification): Boolean {
         val n = sbn.notification
         return sbn.isClearable && !sbn.isOngoing &&
@@ -126,7 +143,8 @@ object NotificationsRepository {
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg)
 
-    private fun appIcon(context: Context, pkg: String): ImageBitmap? = iconCache.getOrPut(pkg) {
+    private fun appIcon(context: Context, pkg: String): ImageBitmap? = iconCache.getOrPut(pkg) { loadIcon(context, pkg) }
+
+    private fun loadIcon(context: Context, pkg: String): ImageBitmap? =
         runCatching { context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
-    }
 }

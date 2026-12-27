@@ -1,6 +1,5 @@
 package nl.julian.aerial.ui.menus
 
-import androidx.compose.ui.platform.LocalContext
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +24,6 @@ import androidx.tv.material3.ListItem
 import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import nl.julian.aerial.ui.Text
-import nl.julian.aerial.data.NotificationsRepository
 import nl.julian.aerial.data.TvNotification
 import nl.julian.aerial.theme.LocalSurfaces
 import nl.julian.aerial.theme.Symbols
@@ -41,11 +39,13 @@ fun NotificationsPanel(
     /** Guest mode: say so, and don't list what's muted. */
     guest: Boolean,
     muted: Map<String, String>,
+    onOpen: (TvNotification) -> Unit,
+    onClear: (TvNotification) -> Unit,
+    onClearAll: () -> Unit,
     onMute: (TvNotification) -> Unit,
     onUnmute: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     val first = remember { FocusRequester() }
     val cs = MaterialTheme.colorScheme
     // When a dismissed notification takes the focused row with it, put focus
@@ -67,7 +67,7 @@ fun NotificationsPanel(
             MenuRow(Symbols.Close, "Dismiss", focusRequester = dismiss, onClick = {
                 returnTo = null
                 chosen = null
-                NotificationsRepository.dismiss(n)
+                onClear(n)
             })
             MenuRow(
                 Symbols.Hide, "Don't show these again",
@@ -94,7 +94,7 @@ fun NotificationsPanel(
             return@SidePanel
         }
         MenuRow(Symbols.ClearAll, "Clear all", focusRequester = first, onClick = {
-            NotificationsRepository.dismissAll()
+            onClearAll()
             onDismiss()
         })
         val now = System.currentTimeMillis()
@@ -103,7 +103,7 @@ fun NotificationsPanel(
                 selected = false,
                 onClick = {
                     onDismiss()
-                    NotificationsRepository.open(context, n)
+                    onOpen(n)
                 },
                 onLongClick = { chosen = n },
                 modifier = Modifier.fillMaxWidth().then(if (n.key == returnTo) Modifier.focusRequester(returnRow) else Modifier),

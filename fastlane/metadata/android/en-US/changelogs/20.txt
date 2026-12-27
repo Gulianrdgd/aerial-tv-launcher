@@ -1,0 +1,1 @@
+An alert when a new version is out. No blur in the screensaver, and a lighter one on the home screen. Covers that failed to load are tried again.

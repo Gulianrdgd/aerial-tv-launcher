@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.flowOf
 import nl.julian.aerial.data.forGuests
 import nl.julian.aerial.data.ConfigStore
 import nl.julian.aerial.data.NowPlayingRepository
+import nl.julian.aerial.data.PictureBlur
 import nl.julian.aerial.data.WeatherRepository
 import nl.julian.aerial.theme.AerialTheme
 import nl.julian.aerial.ui.Ambient
@@ -98,7 +99,8 @@ private fun DreamScreen() {
     LaunchedEffect(cfg.language) { Translations.load(context, cfg.language) }
     Box(Modifier.fillMaxSize()) {
         AerialBackground(
-            config = cfg,
+            // Nothing on the picture to read here, so it isn't blurred.
+            config = remember(cfg) { cfg.copy(pictureBlur = PictureBlur.Off) },
             sun = weather?.sun.orEmpty(),
             onSeed = { seed = it },
             onClip = { clip = it },

@@ -223,7 +223,7 @@ fun SettingsPanel(config: LauncherConfig, onDismiss: () -> Unit) {
             action(Symbols.Home, "Default home app", "Switch launchers") { context.startSafely(Intent(Settings.ACTION_HOME_SETTINGS)) },
             action(Symbols.Settings, "Android TV settings") { context.startSafely(Intent(Settings.ACTION_SETTINGS)) },
             action(Symbols.Home, "Run setup again", "The questions from the first start") { update { it.copy(setupDone = false) }; onDismiss() },
-            toggle(Symbols.Info, "Check for updates", config.updateCheck, "Asks GitHub when Settings opens") { it.copy(updateCheck = !it.updateCheck) },
+            toggle(Symbols.Info, "Check for updates", config.updateCheck, "Asks GitHub once a day and when Settings opens") { it.copy(updateCheck = !it.updateCheck) },
             action(Symbols.Storage, "Back up settings", backupNote ?: "Saves ${Backup.FILE} in Downloads") {
                 scope.launch { backupNote = Backup.save(context)?.let { "Saved to $it" } ?: "Couldn't save the backup" }
             },

@@ -61,6 +61,7 @@ import kotlinx.coroutines.withContext
 import nl.julian.aerial.data.FavouriteMode
 import nl.julian.aerial.data.LauncherConfig
 import nl.julian.aerial.data.OwnMedia
+import nl.julian.aerial.data.PictureBlur
 import nl.julian.aerial.data.SunDay
 import nl.julian.aerial.data.VideoQuality
 import nl.julian.aerial.data.aerialTimes
@@ -111,6 +112,8 @@ fun AerialBackground(
     onClip: (Aerial) -> Unit = {},
     /** With frosted glass: a tiny copy of the picture every few seconds, to draw blurred behind the panels. */
     onFrame: (ImageBitmap?) -> Unit = {},
+    /** The screensaver: nothing on the picture to read, so it isn't blurred. */
+    sharp: Boolean = false,
 ) {
     val context = LocalContext.current.applicationContext
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -123,6 +126,7 @@ fun AerialBackground(
     val effects = remember(config.pictureColour, config.pictureBlur, effectsFailed) {
         if (effectsFailed) emptyList() else videoEffects(config.pictureColour, config.pictureBlur)
     }
+    val shownEffects = if (sharp && effects.isNotEmpty()) videoEffects(config.pictureColour, PictureBlur.Off) else effects
     val stream = best?.let { if (effects.isEmpty()) it else streamWithEffects(it, config.pictureBlur) }
     val own = config.ownMedia
     val immich = config.immich
@@ -272,6 +276,15 @@ fun AerialBackground(
             player?.release()
             player = null
         }
+    }
+
+    // On the running player, so the clip plays on when the blur comes and goes.
+    LaunchedEffect(player, sharp) { if (effects.isNotEmpty()) player?.setVideoEffects(shownEffects) }
+
+    val blurred = effects.isNotEmpty() && !sharp && config.pictureBlur != PictureBlur.Off
+    LaunchedEffect(surfaceView, blurred) {
+        val holder = surfaceView?.holder ?: return@LaunchedEffect
+        if (blurred) holder.setFixedSize(BLURRED_WIDTH, BLURRED_HEIGHT) else holder.setSizeFromLayout()
     }
 
     // Released player → snap the cover back so the return shows the backdrop, not black.
@@ -430,7 +443,7 @@ fun AerialBackground(
                 onError = { advance(failed = true) },
                 colorFilter = photoColourFilter(config.pictureColour),
                 modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }
-                    .blur(photoBlurDp(config.pictureBlur).dp),
+                    .blur(photoBlurDp(if (sharp) PictureBlur.Off else config.pictureBlur).dp),
             )
         }
         if (snowing && photo != null) SnowOnPhoto()
