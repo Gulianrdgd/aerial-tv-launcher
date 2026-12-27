@@ -14,10 +14,13 @@ import androidx.compose.runtime.Immutable
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.transformLatest
 import nl.julian.aerial.media.LauncherListenerService
 
 @Immutable
@@ -43,7 +46,7 @@ data class NowPlaying(
     fun previous() = controls.skipToPrevious()
 }
 
-/** The media session that's playing (or paused) anywhere on the TV. */
+/** The media session that's playing (or paused a moment ago) anywhere on the TV. */
 object NowPlayingRepository {
 
     fun hasAccess(context: Context): Boolean =
@@ -52,6 +55,7 @@ object NowPlayingRepository {
 
     private fun listener(context: Context) = ComponentName(context, LauncherListenerService::class.java)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun nowPlaying(context: Context): Flow<NowPlaying?> = callbackFlow {
         if (!hasAccess(context)) {
             trySend(null)
@@ -90,7 +94,17 @@ object NowPlayingRepository {
             manager.removeOnActiveSessionsChangedListener(sessionsListener)
             watched?.unregisterCallback(controllerCallback)
         }
-    }.distinctUntilChanged()
+    }.distinctUntilChanged().transformLatest { media ->
+        if (media == null || media.playing) return@transformLatest emit(media)
+        // Apps like Spotify keep a paused session for hours. Counted from the pause
+        // itself, as this flow starts anew each time the home screen opens.
+        val left = PAUSED_MS - (SystemClock.elapsedRealtime() - media.positionAt)
+        if (left > 0) {
+            emit(media)
+            delay(left)
+        }
+        emit(null)
+    }
 
     private fun snapshot(c: MediaController?): NowPlaying? {
         c ?: return null
@@ -134,4 +148,7 @@ object NowPlayingRepository {
     }
 
     private const val ART_PX = 256
+
+    /** How long a paused session still shows. */
+    private const val PAUSED_MS = 5 * 60_000L
 }

@@ -55,7 +55,7 @@ fun Seasonal(config: LauncherConfig) {
 fun LauncherConfig.snowing() = snow && LocalDate.now().month == Month.DECEMBER
 
 /**
- * A light snowfall over the video: 70 soft flakes drifting down. On a surface
+ * A snowfall over the video: 110 soft flakes drifting down. On a surface
  * of its own, which the TV lays between the video and the home screen: drawn
  * with the home screen, every tile on it was drawn again for each frame of snow.
  */
@@ -75,16 +75,17 @@ fun SnowOnPhoto() {
 }
 
 private class Flakes {
-    private val flakes = List(70) { floatArrayOf(Random.nextFloat(), Random.nextFloat(), 0.4f + Random.nextFloat()) }
+    private val flakes = List(110) { floatArrayOf(Random.nextFloat(), Random.nextFloat(), 0.4f + Random.nextFloat()) }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /** [t] in seconds; [density] in pixels of [canvas] per dp. */
     fun draw(canvas: android.graphics.Canvas, t: Float, density: Float) = flakes.forEach { (x0, y0, depth) ->
-        // Nearer flakes (larger depth) are bigger, brighter and fall faster.
+        // Nearer flakes (larger depth) are bigger, brighter and fall faster. Bold
+        // enough for the brightness and the home screen's shade drawn over them.
         val y = (y0 + t * 0.04f * depth) % 1f
         val x = x0 + sin(t * 0.6f + y0 * 20f) * 0.01f
-        paint.color = Color.White.copy(alpha = 0.35f + 0.4f * (depth - 0.4f)).toArgb()
-        canvas.drawCircle(x * canvas.width, y * canvas.height, (1.5f * depth + 0.5f) * density, paint)
+        paint.color = Color.White.copy(alpha = 0.7f + 0.3f * (depth - 0.4f)).toArgb()
+        canvas.drawCircle(x * canvas.width, y * canvas.height, (2.2f * depth + 0.8f) * density, paint)
     }
 }
 
