@@ -140,7 +140,14 @@ Builds:
     gradle:
       - yes
 
+  - versionName: 0.9.4
+    versionCode: 20
+    commit: c624378c911c5a1b877eda0a0779b7439ca0071f
+    subdir: app
+    gradle:
+      - yes
+
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 0.9.3
-CurrentVersionCode: 19
+CurrentVersion: 0.9.4
+CurrentVersionCode: 20
