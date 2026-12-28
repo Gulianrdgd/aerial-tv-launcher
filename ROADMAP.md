@@ -133,6 +133,7 @@ Two rules hold for all of it:
 ## Quality and distribution
 
 - [x] **Baseline profile.** Startup and the home screen's D-pad paths are compiled ahead of time (generated with `./gradlew :app:generateReleaseBaselineProfile`).
+- [x] **Speed check.** `scripts/speedcheck.py` compares a build with the last release on an emulator, before every release: start, processor time, slow frames and memory.
 - [ ] **Measure on a slow TV.** Startup and scrolling on a 1 GB device such as a Chromecast with Google TV.
 - [x] **Automatic builds.** GitHub Actions builds and tests every push, and on a version tag signs the APK and attaches it to the release (once the keystore secrets are set).
 - [ ] **F-Droid listing.** Open the merge request on fdroiddata and retake the Inputs and home screenshots on a real TV.
