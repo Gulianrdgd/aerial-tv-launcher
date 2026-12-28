@@ -161,7 +161,14 @@ Builds:
     gradle:
       - yes
 
+  - versionName: 0.10.1
+    versionCode: 23
+    commit: 512a9ff4df5d4ca20512e0a0b53674b1949ea92a
+    subdir: app
+    gradle:
+      - yes
+
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 0.10.0
-CurrentVersionCode: 22
+CurrentVersion: 0.10.1
+CurrentVersionCode: 23
