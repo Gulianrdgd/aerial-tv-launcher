@@ -1,0 +1,1 @@
+Fixed: saved clips could fill a small TV's storage and set off its warning. A quarter now always stays free. Apple's 1080p clips are over a third smaller on TVs that can play HEVC, and clips too big to keep play less often.

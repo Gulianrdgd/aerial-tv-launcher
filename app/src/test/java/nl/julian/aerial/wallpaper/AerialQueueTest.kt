@@ -1,7 +1,10 @@
 package nl.julian.aerial.wallpaper
 
+import nl.julian.aerial.data.VideoQuality
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AerialQueueTest {
@@ -77,5 +80,18 @@ class AerialQueueTest {
         assertEquals(350 * mb, cacheBytes(free = 1250 * mb, used = 350 * mb, total = 5000 * mb)) // Full: the same size, it doesn't creep.
         assertEquals(50 * mb, cacheBytes(free = 900 * mb, used = 300 * mb, total = 5000 * mb))
         assertEquals(2000 * mb, cacheBytes(free = 50_000 * mb, used = 0, total = 64_000 * mb))
+    }
+
+    @Test
+    fun smallerVersionWhereTheTvCanPlayIt() {
+        val clip = Aerial("Clip", "avc", uri4k = "4k", sizes = mapOf("avc" to 300, "hevc" to 200, "4k" to 400))
+        assertEquals("avc", clip.stream(VideoQuality.HD))
+        assertFalse(clip.fits(VideoQuality.HD, room = 250))
+        val small = clip.copy(uriHevc = "hevc")
+        assertEquals("hevc", small.stream(VideoQuality.HD))
+        assertTrue(small.fits(VideoQuality.HD, room = 250))
+        assertEquals("4k", small.stream(VideoQuality.UHD))
+        assertFalse(small.fits(VideoQuality.UHD, room = 250))
+        assertTrue(Aerial("Mine", "content://video", local = true).fits(VideoQuality.HD, room = 0))
     }
 }

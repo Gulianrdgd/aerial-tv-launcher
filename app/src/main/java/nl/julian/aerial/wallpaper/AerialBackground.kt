@@ -191,6 +191,8 @@ fun AerialBackground(
         if (queue == null || stream == null) return@LaunchedEffect
         // Begin with a clip that's already on disk: instant, and works offline.
         withContext(Dispatchers.IO) {
+            val room = AerialMedia.room(context)
+            queue.preferFirst { it.fits(stream, room) }
             queue.preferFirst { AerialMedia.isFullyCached(context, it.stream(stream)) }
         }
         // Keep the clip on screen if it still belongs (e.g. it was just made a favourite).
@@ -368,7 +370,11 @@ fun AerialBackground(
         val item = MediaItem.fromUri(clip.stream(stream))
         // Your own videos play straight from storage, so they don't push the aerials out of the cache.
         if (clip.local) p.setMediaSource(DefaultMediaSourceFactory(DefaultDataSource.Factory(context).setTransferListener(AerialMedia.counter)).createMediaSource(item))
-        else p.setMediaItem(item)
+        else {
+            // A clip that's too big to keep would only push the others off the disk.
+            val save = withContext(Dispatchers.IO) { clip.fits(stream, AerialMedia.room(context)) }
+            p.setMediaSource(DefaultMediaSourceFactory(AerialMedia.dataSourceFactory(context, save)).createMediaSource(item))
+        }
         p.prepare()
         // On a slow connection a clip can take longer. Skipping it then made things
         // worse: a new clip, download and decoder every few seconds, and never a picture.
@@ -393,6 +399,9 @@ fun AerialBackground(
         while (!clip.photo && (p.duration <= 0 || p.duration - p.currentPosition > PREFETCH_MS)) delay(5_000)
         val queued = liveQueue ?: return@LaunchedEffect
         val onDisk = withContext(Dispatchers.IO) {
+            val room = AerialMedia.room(context)
+            // Clips too big to keep wait until the others have played.
+            queued.preferFirst { it.fits(stream, room) }
             if (download && AerialMedia.newClipDue(context)) emptySet()
             else queued.streamed.filterTo(mutableSetOf()) { AerialMedia.isFullyCached(context, it.stream(stream)) }
         }

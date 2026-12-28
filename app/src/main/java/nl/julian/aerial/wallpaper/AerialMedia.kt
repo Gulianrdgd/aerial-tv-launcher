@@ -2,7 +2,9 @@ package nl.julian.aerial.wallpaper
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaCodecList
+import android.os.Build
 import android.view.Display
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -120,6 +122,19 @@ object AerialMedia {
         }
     }
 
+    /** Whether the TV's chip decodes 10-bit HEVC at 1080p. Slow: call off the main thread. */
+    fun decodesHevc10(): Boolean = runCatching {
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+            val hardware = if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated
+            else !info.name.startsWith("OMX.google.") && !info.name.startsWith("c2.android.")
+            !info.isEncoder && hardware && info.supportedTypes.any { it.equals("video/hevc", true) } &&
+                info.getCapabilitiesForType("video/hevc").run {
+                    profileLevels.any { it.profile == CodecProfileLevel.HEVCProfileMain10 } &&
+                        videoCapabilities?.isSizeSupported(1920, 1080) == true
+                }
+        }
+    }.getOrDefault(false)
+
     @Volatile
     private var cache: SimpleCache? = null
 
@@ -128,11 +143,15 @@ object AerialMedia {
             val disk = context.applicationContext.cacheDir
             SimpleCache(
                 File(disk, "aerials"),
-                RoomEvictor { used -> cacheBytes(disk.usableSpace, used, disk.totalSpace) },
+                RoomEvictor { used -> room(context, used) },
                 StandaloneDatabaseProvider(context.applicationContext),
             )
         }.also { cache = it }
     }
+
+    /** How many bytes of clips there's room for now. Reads the disk: call off the main thread. */
+    fun room(context: Context, used: Long = cache(context).cacheSpace): Long =
+        context.cacheDir.run { cacheBytes(usableSpace, used, totalSpace) }
 
     /**
      * Whether it's time to download a new clip; true once every [NEW_CLIP_EVERY_MS].
@@ -206,14 +225,18 @@ object AerialMedia {
         }
     }
 
-    /** Opens the cache only when the player's own thread first asks for data: that reads the disk. */
-    fun dataSourceFactory(context: Context) = DataSource.Factory { cacheSource(context) }
+    /**
+     * Opens the cache only when the player's own thread first asks for data: that reads the disk.
+     * Without [save] a clip plays without being kept.
+     */
+    fun dataSourceFactory(context: Context, save: Boolean = true) = DataSource.Factory { cacheSource(context, save) }
 
-    private fun cacheSource(context: Context): CacheDataSource =
+    private fun cacheSource(context: Context, save: Boolean = true): CacheDataSource =
         CacheDataSource.Factory()
             .setCache(cache(context))
             .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(http).setTransferListener(counter))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            .apply { if (!save) setCacheWriteDataSinkFactory(null) }
             .createDataSource()
 
     /** Downloads the start of [uri] into the cache, so it plays at once when its turn comes. */
